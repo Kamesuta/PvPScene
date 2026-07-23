@@ -9,18 +9,22 @@
 
 | サブコマンド | 引数 | 動作 |
 |---|---|---|
-| `start` | `[arena]` | 試合録画を開始する。`arena` は識別子(任意)。現在のワールドのプレイヤー(config `replay.scope`)を録画対象にする。matchId を採番して返す。 |
+| `start` | `<arena> <selector...>` | 試合録画を開始する。`arena` は識別子、`selector` は録画対象 (`@a[distance=..5]` 等のセレクター or プレイヤー名)。`Bukkit.selectEntities` で解決し、Player のみ抽出。コンソール/RCON/コマブロいずれでも解決可能 (`give @a` と同パス)。matchId を採番して返す。 |
 | `stop` | — | 進行中の試合録画を停止 + 保存し、Bot に再生・撮影を指示する。 |
-| `status` | — | 現在の録画状態 (IDLE / RECORDING) と直近の matchId を表示。 |
+| `status` | — | 現在の録画状態 (IDLE / RECORDING / PLAYING) と直近の matchId を表示。 |
 | `reload` | — | `config.yml` を再読み込み。 |
 
 ## 例
 
 ```
-/pvpscene start arena1
+/pvpscene start arena1 @a[distance=..5]
+/pvpscene start arena1 @a
+/pvpscene start arena1 PlayerName
 /pvpscene stop
 /pvpscene status
 ```
+
+> **録画対象はコマンドで毎回明示** (セレクター)。旧 `config.replay.scope` (WORLD/ALL フォールバック) は廃止した。
 
 ## 状態機械
 

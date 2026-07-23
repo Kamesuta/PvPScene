@@ -9,7 +9,7 @@ softdepend: [ AdvancedReplay ]
 commands:
   pvpscene:
     description: PvPScene 管理・録画コマンド
-    usage: /pvpscene <start [arena]|stop|status|reload>
+    usage: /pvpscene <start <name> <selector...>|stop <name>|status [name]|list|reload>
     permission: pvpscene.admin
 
 permissions:

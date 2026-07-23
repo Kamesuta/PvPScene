@@ -1,0 +1,29 @@
+# PvPScene 設定
+
+# AdvancedReplay 連携
+replay:
+  # 録画するプレイヤーの範囲。WORLD=同じワールドの全員, ARENA=config で指定した範囲, ALL=サーバー全員
+  scope: WORLD
+  # リプレイ保存名のプレフィックス (実IDは prefix_<timestamp>)
+  name-prefix: "pvpscene"
+
+# Bot (撮影用クライアント) 設定。Bot はサーバーに接続した1プレイヤーとして扱い、
+# 視線/位置の制御は tellraw / title などのチャット系パケットで指示する。
+# クライアント側 (HeadlessMc) の実装は別途 Docker 等で設計する。
+bot:
+  # 撮影に使う bot のプレイヤー名 (未接続なら待機)
+  name: "CinemaBot"
+  # 録画終了後、bot に再生を促すメッセージのプレフィックス (bot が listen するマーカー)
+  command-marker: "[PVPSCENE]"
+
+# シネマティック撮影パラメータ (bot へのヒントとしてチャットで送る)
+cinematic:
+  # ハイライト尺 (秒)
+  duration: 10
+  # 視線の動きモード: ORBIT / GLIDE / FIXED
+  mode: ORBIT
+
+# Discord 投稿 (後で設計)
+discord:
+  enabled: false
+  webhook-url: ""

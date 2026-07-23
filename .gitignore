@@ -1,0 +1,17 @@
+# Maven
+target/
+
+# Paper dev server (paper-dev-server skill が展開)
+run/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# logs / temp
+*.log
+tmp/

@@ -1,0 +1,72 @@
+diff --git a/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerPlayerInfo.java b/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerPlayerInfo.java
+index 8ce0187..6de2c5a 100644
+--- a/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerPlayerInfo.java
++++ b/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerPlayerInfo.java
+@@ -59,10 +59,6 @@ public class WrapperPlayServerPlayerInfo extends AbstractPacket {
+     }
+ 
+     public void setData(List<PlayerInfoData> value) {
+-        if (VersionUtil.isAbove(VersionUtil.VersionEnum.V1_19)) {
+-            handle.getPlayerInfoDataLists().write(1, value);
+-        } else {
+-            handle.getPlayerInfoDataLists().write(0, value);
+-        }
++        handle.getPlayerInfoDataLists().write(0, value);
+     }
+ }
+diff --git a/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPC.java b/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPC.java
+index 5ef6835..7c125ea 100644
+--- a/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPC.java
++++ b/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPC.java
+@@ -321,11 +321,11 @@ public class PacketNPC implements INPC{
+ 		infoPacket.setAction(EnumWrappers.PlayerInfoAction.ADD_PLAYER);
+ 		
+ 		WrappedGameProfile profile = this.profile != null ? this.profile : new WrappedGameProfile(this.uuid, this.name);
+-		PlayerInfoData data = new PlayerInfoData(profile, 1, EnumWrappers.NativeGameMode.CREATIVE, WrappedChatComponent.fromText(this.name));
++		PlayerInfoData data = new PlayerInfoData(this.uuid, 1, false, EnumWrappers.NativeGameMode.CREATIVE, profile, WrappedChatComponent.fromText(this.name));
+ 		List<PlayerInfoData> dataList = new ArrayList<>();
+ 		dataList.add(data);
+-		
+-		infoPacket.setData(dataList);	
++
++		infoPacket.setData(dataList);
+ 		return infoPacket;
+ 	}
+ 
+@@ -334,7 +334,7 @@ public class PacketNPC implements INPC{
+ 		infoPacket.setAction(EnumWrappers.PlayerInfoAction.REMOVE_PLAYER);
+ 
+ 		WrappedGameProfile profile = this.profile != null ? this.profile : new WrappedGameProfile(this.uuid, this.name);
+-		PlayerInfoData data = new PlayerInfoData(profile, 1, EnumWrappers.NativeGameMode.CREATIVE, WrappedChatComponent.fromText(this.name));
++		PlayerInfoData data = new PlayerInfoData(this.uuid, 1, false, EnumWrappers.NativeGameMode.CREATIVE, profile, WrappedChatComponent.fromText(this.name));
+ 		List<PlayerInfoData> dataList = new ArrayList<>();
+ 		dataList.add(data);
+ 
+diff --git a/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPCOld.java b/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPCOld.java
+index a40a338..3e7f3a5 100644
+--- a/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPCOld.java
++++ b/src/main/java/me/jumper251/replay/replaysystem/utils/entities/PacketNPCOld.java
+@@ -290,11 +290,11 @@ public class PacketNPCOld implements INPC{
+ 		infoPacket.setAction(EnumWrappers.PlayerInfoAction.ADD_PLAYER);
+ 		
+ 		WrappedGameProfile profile = this.profile != null ? this.profile : new WrappedGameProfile(this.uuid, this.name);
+-		PlayerInfoData data = new PlayerInfoData(profile, 1, EnumWrappers.NativeGameMode.CREATIVE, WrappedChatComponent.fromText(this.name));
++		PlayerInfoData data = new PlayerInfoData(this.uuid, 1, false, EnumWrappers.NativeGameMode.CREATIVE, profile, WrappedChatComponent.fromText(this.name));
+ 		List<PlayerInfoData> dataList = new ArrayList<PlayerInfoData>();
+ 		dataList.add(data);
+-		
+-		infoPacket.setData(dataList);	
++
++		infoPacket.setData(dataList);
+ 		return infoPacket;
+ 	}
+ 
+@@ -303,7 +303,7 @@ public class PacketNPCOld implements INPC{
+ 		infoPacket.setAction(EnumWrappers.PlayerInfoAction.REMOVE_PLAYER);
+ 
+ 		WrappedGameProfile profile = this.profile != null ? this.profile : new WrappedGameProfile(this.uuid, this.name);
+-		PlayerInfoData data = new PlayerInfoData(profile, 1, EnumWrappers.NativeGameMode.CREATIVE, WrappedChatComponent.fromText(this.name));
++		PlayerInfoData data = new PlayerInfoData(this.uuid, 1, false, EnumWrappers.NativeGameMode.CREATIVE, profile, WrappedChatComponent.fromText(this.name));
+ 		List<PlayerInfoData> dataList = new ArrayList<PlayerInfoData>();
+ 		dataList.add(data);
+ 

@@ -13,6 +13,7 @@ PvP アリーナの試合を **AdvancedReplay** で自動録画し、試合終�
 | [dependencies.md](dependencies.md) | 依存ライブラリの取得手順 (AdvancedReplay のローカルビルド等) |
 | [milestones.md](milestones.md) | 実装マイルストーン (今回 = M0 環境、以降 M1〜M4) |
 | [env-verification.md](env-verification.md) | 環境検証結果・既知の問題 (ProtocolLib 1.21.11 対応など) |
+| [patches/](patches/) | AdvancedReplay 1.21.11 再生パッチ (PR 用メモ + .patch) |
 
 ## 現状 (M0: 環境構築 DONE)
 

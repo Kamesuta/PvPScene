@@ -197,16 +197,20 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
                 }
                 return names;
             }
-            // play start/stop/status の第3引数 = プレイヤー名
-            if (top.equals("play") && (sub.equals("start") || sub.equals("stop") || sub.equals("status"))) {
-                List<String> names = new ArrayList<>();
-                for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p.getName().toLowerCase(Locale.ROOT).startsWith(args[2].toLowerCase(Locale.ROOT))) {
-                        names.add(p.getName());
-                    }
-                }
-                return names;
+            // play start の第3引数 = 保存済みリプレイID
+            if (top.equals("play") && sub.equals("start")) {
+                return filterPrefix(args[2], playController.replayIds());
             }
+            // play stop/status の第3引数 = プレイヤー名
+            if (top.equals("play") && (sub.equals("stop") || sub.equals("status"))) {
+                return onlinePlayerNames(args[2]);
+            }
+        }
+        // play start の第4引数 = 再生視点プレイヤー名
+        if (args.length == 4
+                && args[0].equalsIgnoreCase("play")
+                && args[1].equalsIgnoreCase("start")) {
+            return onlinePlayerNames(args[3]);
         }
         return List.of();
     }
@@ -227,11 +231,22 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
         String p = prefix.toLowerCase(Locale.ROOT);
         List<String> matches = new ArrayList<>();
         for (String s : source) {
-            if (s.startsWith(p)) {
+            if (s.toLowerCase(Locale.ROOT).startsWith(p)) {
                 matches.add(s);
             }
         }
         return matches;
+    }
+
+    private static List<String> onlinePlayerNames(String prefix) {
+        List<String> names = new ArrayList<>();
+        String p = prefix.toLowerCase(Locale.ROOT);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (player.getName().toLowerCase(Locale.ROOT).startsWith(p)) {
+                names.add(player.getName());
+            }
+        }
+        return names;
     }
 
     private static void send(CommandSender sender, String message) {

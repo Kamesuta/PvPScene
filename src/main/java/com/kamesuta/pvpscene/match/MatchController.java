@@ -1,9 +1,12 @@
 package com.kamesuta.pvpscene.match;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -72,7 +75,8 @@ public final class MatchController {
      *
      * @param sender   コマンド実行者 (セレクター解決の基準)
      * @param name     セッション名 (任意の文字列・一意キー)
-     * @param selector 対象セレクター文字列 (例: {@code @a[distance=..5]})
+     * @param selector 対象セレクター文字列。空白区切りで複数指定可能
+     *                 (例: {@code PlayerA PlayerB})
      */
     public CommandResult start(CommandSender sender, String name, String selector) {
         if (name == null || name.isBlank()) {
@@ -192,14 +196,18 @@ public final class MatchController {
 
     /**
      * セレクター (or プレイヤー名) を解決して Player のみを抽出する.
+     * 空白区切りの各トークンを個別に解決し、同じプレイヤーは一度だけ返す。
      *
      * @throws IllegalArgumentException セレクター構文が不正な場合。
      */
     private static List<Player> selectPlayers(CommandSender sender, String selector) {
         List<Player> players = new ArrayList<>();
-        for (org.bukkit.entity.Entity e : Bukkit.selectEntities(sender, selector)) {
-            if (e instanceof Player p) {
-                players.add(p);
+        Set<UUID> seen = new HashSet<>();
+        for (String target : selector.trim().split("\\s+")) {
+            for (org.bukkit.entity.Entity e : Bukkit.selectEntities(sender, target)) {
+                if (e instanceof Player p && seen.add(p.getUniqueId())) {
+                    players.add(p);
+                }
             }
         }
         return players;

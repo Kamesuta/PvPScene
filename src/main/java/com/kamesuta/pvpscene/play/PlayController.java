@@ -63,6 +63,11 @@ public final class PlayController implements Listener {
         return List.copyOf(sessions.values());
     }
 
+    /** コマンド補完向けの保存済みリプレイID一覧。 */
+    public List<String> replayIds() {
+        return replayService.listReplays();
+    }
+
     /** 指定 watcher のセッション。無ければ null。 */
     public PlaySession session(Player watcher) {
         return watcher == null ? null : sessions.get(watcher.getUniqueId());

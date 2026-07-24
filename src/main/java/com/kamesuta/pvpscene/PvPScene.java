@@ -6,6 +6,7 @@ import com.kamesuta.pvpscene.bot.BotDirector;
 import com.kamesuta.pvpscene.command.PvPSceneCommand;
 import com.kamesuta.pvpscene.config.PvPSceneConfig;
 import com.kamesuta.pvpscene.match.MatchController;
+import com.kamesuta.pvpscene.play.PlayController;
 import com.kamesuta.pvpscene.replay.ReplayService;
 
 /**
@@ -30,6 +31,7 @@ public final class PvPScene extends JavaPlugin {
     private ReplayService replayService;
     private BotDirector botDirector;
     private MatchController matchController;
+    private PlayController playController;
 
     @Override
     public void onEnable() {
@@ -38,10 +40,16 @@ public final class PvPScene extends JavaPlugin {
 
         this.replayService = new ReplayService(getLogger(), config.replayNamePrefix());
         this.botDirector = new BotDirector(getLogger(), config);
-        this.matchController = new MatchController(replayService, botDirector);
+        this.matchController = new MatchController(replayService);
+        this.playController = new PlayController(getLogger(), replayService);
+
+        // 再生終了イベントリスナー (AdvancedReplay 有効時のみ。softdepend なので存在チェック必須)
+        if (replayService.isAvailable()) {
+            getServer().getPluginManager().registerEvents(playController, this);
+        }
 
         // コマンド登録
-        PvPSceneCommand executor = new PvPSceneCommand(matchController, this::reloadConfig0);
+        PvPSceneCommand executor = new PvPSceneCommand(matchController, playController, this::reloadConfig0);
         if (getCommand("pvpscene") != null) {
             getCommand("pvpscene").setExecutor(executor);
             getCommand("pvpscene").setTabCompleter(executor);

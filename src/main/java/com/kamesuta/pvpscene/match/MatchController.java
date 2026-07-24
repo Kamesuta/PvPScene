@@ -9,11 +9,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import com.kamesuta.pvpscene.bot.BotDirector;
+import com.kamesuta.pvpscene.command.CommandResult;
 import com.kamesuta.pvpscene.replay.ReplayService;
 
 /**
- * 試合ライフサイクルの状態機械.
+ * 試合録画ライフサイクルの状態機械 (record 系).
  *
  * <p>複数セッションを同時に進行できる。セッション名 (任意の文字列・コマブロにハードコード想定) を
  * キーに {@link MatchSession} を管理する。{@code start} で名付け、{@code stop} で同名を指定して閉じる。
@@ -21,12 +21,14 @@ import com.kamesuta.pvpscene.replay.ReplayService;
  * <p>同名セッションの {@code start} は <b>エラー</b> になる。これによりコマブロの条件付きチェーン
  * (conditional) が失敗し、意図せぬ上書きを検知できる。
  *
+ * <p>本クラスは録画の開始/停止+保存 までを担い、Bot への再生は行わない (再生は {@code play} 系 /
+ * {@code PlayController} の責務)。{@code stop} は保存完了でセッションを破棄する。
+ *
  * <pre>
- *           start                        stop
- *  IDLE ──────────────► RECORDING ────────────► PLAYING ─► IDLE
- *   ▲                      │                       │
- *   │                      └─ 空録画なら保存スキップ ┘
- *   └────────────────── (Bot 撮影完了 or タイムアウト) ──┘
+ *           start                 stop (+保存)
+ *  IDLE ──────────────► RECORDING ────────────► IDLE
+ *                         │
+ *                         └─ 空録画なら保存スキップして IDLE
  * </pre>
  */
 public final class MatchController {
@@ -34,34 +36,20 @@ public final class MatchController {
     /** 試合状態。 */
     public enum State {
         IDLE,
-        RECORDING,
-        PLAYING
+        RECORDING
     }
 
     /** 1セッションの情報。 */
     public record MatchSession(String name, String replayId, State state) {
     }
 
-    /** コマンド実行結果 (フィードバック用)。 */
-    public record Result(boolean success, String message) {
-        public static Result ok(String message) {
-            return new Result(true, message);
-        }
-
-        public static Result fail(String message) {
-            return new Result(false, message);
-        }
-    }
-
     private final ReplayService replayService;
-    private final BotDirector botDirector;
 
     /** セッション名 → セッション。 */
     private final Map<String, MatchSession> sessions = new LinkedHashMap<>();
 
-    public MatchController(ReplayService replayService, BotDirector botDirector) {
+    public MatchController(ReplayService replayService) {
         this.replayService = replayService;
-        this.botDirector = botDirector;
     }
 
     /** 全セッション (読み取り専用)。 */
@@ -86,112 +74,88 @@ public final class MatchController {
      * @param name     セッション名 (任意の文字列・一意キー)
      * @param selector 対象セレクター文字列 (例: {@code @a[distance=..5]})
      */
-    public Result start(CommandSender sender, String name, String selector) {
+    public CommandResult start(CommandSender sender, String name, String selector) {
         if (name == null || name.isBlank()) {
-            return Result.fail("セッション名を指定してください。");
+            return CommandResult.fail("セッション名を指定してください。");
         }
         if (sessions.containsKey(name)) {
             // コマブロの条件付きチェーンを失敗させるため、明確にエラーにする
-            return Result.fail("セッション '" + name + "' は既に存在します (state="
+            return CommandResult.fail("セッション '" + name + "' は既に存在します (state="
                     + sessions.get(name).state() + ")。先に /pvpscene stop " + name + " してください。");
         }
         if (!replayService.isAvailable()) {
-            return Result.fail("AdvancedReplay がロードされていません。plugins/ に AdvancedReplay.jar と ProtocolLib.jar が必要です。");
+            return CommandResult.fail("AdvancedReplay がロードされていません。plugins/ に AdvancedReplay.jar と ProtocolLib.jar が必要です。");
         }
         if (selector == null || selector.isBlank()) {
-            return Result.fail("録画対象を指定してください (例: /pvpscene start " + name + " @a[distance=..5])。");
+            return CommandResult.fail("録画対象を指定してください (例: /pvpscene start " + name + " @a[distance=..5])。");
         }
 
         List<Player> players;
         try {
             players = selectPlayers(sender, selector);
         } catch (IllegalArgumentException e) {
-            return Result.fail("セレクターが不正です: " + selector + " (" + e.getMessage() + ")");
+            return CommandResult.fail("セレクターが不正です: " + selector + " (" + e.getMessage() + ")");
         }
         if (players.isEmpty()) {
-            return Result.fail("録画対象プレイヤーが見つかりません: " + selector);
+            return CommandResult.fail("録画対象プレイヤーが見つかりません: " + selector);
         }
 
         String replayId = replayService.start(players);
         if (replayId == null) {
-            return Result.fail("録画の開始に失敗しました。ログを確認してください。");
+            return CommandResult.fail("録画の開始に失敗しました。ログを確認してください。");
         }
 
         sessions.put(name, new MatchSession(name, replayId, State.RECORDING));
 
-        // Bot にスタンバイ通知 (任意・未接続でも継続)
-        Player bot = botDirector.findBot();
-        if (bot != null) {
-            botDirector.notifyRecordStart(bot, name, replayId);
-        }
-
-        return Result.ok("録画を開始しました: session=" + name + " id=" + replayId
+        return CommandResult.ok("録画を開始しました: session=" + name + " id=" + replayId
                 + " players=" + players.size()
-                + " selector=" + selector
-                + (bot == null ? " (bot 未接続・スキップ)" : ""));
+                + " selector=" + selector);
     }
 
     /**
-     * 指定セッションの録画を停止 + 保存し、Bot に再生・撮影を指示する.
+     * 指定セッションの録画を停止 + 保存する.
+     *
+     * <p>Bot への再生は行わない (再生は {@code /pvpscene play} 系の責務)。
+     * 保存の成否にかかわらずセッションを破棄する。
      *
      * @param name 停止対象セッション名 (必須)
      */
-    public Result stop(String name) {
+    public CommandResult stop(String name) {
         if (name == null || name.isBlank()) {
-            return Result.fail("停止するセッション名を指定してください。");
+            return CommandResult.fail("停止するセッション名を指定してください。");
         }
         MatchSession session = sessions.get(name);
         if (session == null) {
-            return Result.fail("セッション '" + name + "' は存在しません。");
+            return CommandResult.fail("セッション '" + name + "' は存在しません。");
         }
         if (session.state() != State.RECORDING) {
-            return Result.fail("セッション '" + name + "' は録画中ではありません (state=" + session.state() + ")。");
+            return CommandResult.fail("セッション '" + name + "' は録画中ではありません (state=" + session.state() + ")。");
         }
         String replayId = session.replayId();
 
         boolean saved = replayService.stopAndSave(replayId);
-
-        Player bot = botDirector.findBot();
-        if (!saved) {
-            // 空録画などで保存されなかった → 再生もしない。セッション破棄。
-            sessions.remove(name);
-            return Result.ok("録画を停止しましたが、アクションがないため保存をスキップしました: session=" + name + " id=" + replayId);
-        }
-        if (bot == null) {
-            // 保存はしたが Bot がいない → PLAYING には入らずセッション破棄。
-            sessions.remove(name);
-            return Result.ok("録画を保存しました: session=" + name + " id=" + replayId
-                    + " (bot 未接続のため再生をスキップ)");
-        }
-
-        // Bot へ再生 + 撮影指示
-        boolean playing = replayService.playTo(bot, replayId);
-        if (!playing) {
-            sessions.remove(name);
-            return Result.fail("リプレイは保存しましたが再生開始に失敗しました: session=" + name + " id=" + replayId);
-        }
-        botDirector.requestCapture(bot, replayId, replayId);
-
-        // M1 では再生完了検知未実装のため PLAYING を経由して即セッション破棄 (次試合をブロックしないため)。
-        // M2 で ReplaySessionFinishEvent を実装したら PLAYING を保持するよう切り替える。
         sessions.remove(name);
 
-        return Result.ok("録画を保存し、Bot へ再生・撮影を指示しました: session=" + name + " id=" + replayId + " bot=" + bot.getName());
+        if (!saved) {
+            return CommandResult.ok("録画を停止しましたが、アクションがないため保存をスキップしました: session=" + name + " id=" + replayId);
+        }
+        return CommandResult.ok("録画を保存しました: session=" + name + " id=" + replayId
+                + " (再生するには /pvpscene play start " + replayId + " <player>)");
     }
 
     /**
      * {@code name} のセッション状態を返す。name 未指定なら全一覧文字列。
      */
-    public Result status(String name) {
+    public CommandResult status(String name) {
         if (name != null && !name.isBlank()) {
             MatchSession s = sessions.get(name);
             if (s == null) {
-                return Result.ok("セッション '" + name + "' は存在しません。");
+                return CommandResult.ok("セッション '" + name + "' は存在しません。");
             }
-            return Result.ok(describe(s));
+            return CommandResult.ok(describe(s));
         }
         if (sessions.isEmpty()) {
-            return Result.ok("セッションなし。");
+            return CommandResult.ok("セッションなし。");
         }
         StringBuilder sb = new StringBuilder();
         for (MatchSession s : sessions.values()) {
@@ -200,13 +164,13 @@ public final class MatchController {
             }
             sb.append(describe(s));
         }
-        return Result.ok(sb.toString());
+        return CommandResult.ok(sb.toString());
     }
 
     /** セッション一覧の短縮表示。 */
-    public Result list() {
+    public CommandResult list() {
         if (sessions.isEmpty()) {
-            return Result.ok("セッションなし。");
+            return CommandResult.ok("セッションなし。");
         }
         StringBuilder sb = new StringBuilder("(" + sessions.size() + ") ");
         boolean first = true;
@@ -217,7 +181,7 @@ public final class MatchController {
             first = false;
             sb.append(s.name()).append("[").append(s.state()).append("]");
         }
-        return Result.ok(sb.toString());
+        return CommandResult.ok(sb.toString());
     }
 
     // ---- helpers ----

@@ -112,4 +112,33 @@ public final class ReplayService {
             return false;
         }
     }
+
+    /**
+     * 保存済みリプレイのID一覧を返す (ディスク / DB / S3 いずれのバックエンドでも動作).
+     *
+     * @return リプレイIDのリスト。AdvancedReplay 無効時や例外時は空リスト。
+     */
+    public List<String> listReplays() {
+        if (!isAvailable()) {
+            return List.of();
+        }
+        try {
+            return ReplaySaver.getReplays();
+        } catch (Throwable t) {
+            logger.warning("リプレイ一覧の取得で例外: " + t);
+            return List.of();
+        }
+    }
+
+    /** リプレイが保存されているか。 */
+    public boolean exists(String id) {
+        if (!isAvailable()) {
+            return false;
+        }
+        try {
+            return ReplaySaver.exists(id);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 }

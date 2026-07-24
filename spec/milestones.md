@@ -12,21 +12,26 @@
 
 ## M1: 録画パスの実装 ✅ (完了)
 
-目標: `/pvpscene start` → `stop` でリプレイがファイル保存されるまで。
+目標: `/pvpscene record start` → `stop` でリプレイがファイル保存されるまで。
 
-- [x] `MatchController` (状態機械 IDLE/RECORDING/PLAYING)
+- [x] `MatchController` (状態機械 IDLE/RECORDING)
 - [x] `ReplayService` (AdvancedReplay ラッパ)
-- [x] `/pvpscene` コマンド (start/stop/status/reload)
+- [x] `/pvpscene` コマンド (record/play 2層ルータ)
 - [x] 設定読込 (`config/PvPSceneConfig`)
-- [x] `BotDirector` (tellraw で CAPTURE 命令・最小実装)
+- [x] `BotDirector` (tellraw で CAPTURE 命令・最小実装・play系 Bot 連携で後述)
 - [x] **ProtocolLib 1.21.11 対応問題の解決** (env-verification.md 問題1) ✅ ローカルパッチ済み
 - [x] 実機: 録画→`replays/` にファイルができることを確認 ✅
   (`pvpscene_<ts>.replay` が生成、例外 0、状態遷移 IDLE→RECORDING→IDLE を確認)
 
+> **コマンド体系の分離 (record / play)**: record 系と play 系は責務を完全に分離した。
+> `record stop` は保存まで (Bot 再生はしない)、再生は `play start` で明示する。
+> `play list` は `ReplaySaver.getReplays()` で保存済みリプレイを一覧 (バックエンド非依存)。
+> `PlayController` が watcher 個人単位で再生を管理し、`ReplaySessionFinishEvent` で終了検知。
+
 > **API 精査メモ (実装時に判明)**: `IReplayHook` の実シグネチャは
 > `onRecord(String)→List<PacketData>` / `onPlay(ActionData, Replayer)` であり、
 > spec 記載の `onStop`/`onFinish` は存在しない。
-> 再生終了の検知は `ReplaySessionFinishEvent` (Bukkit Event, `getPlayer()` で watcher 取得可) を使う。M2 で実装。
+> 再生終了の検知は `ReplaySessionFinishEvent` (Bukkit Event, `getPlayer()` で watcher 取得可) を使う。`PlayController` に実装済み。
 
 ## M2: Bot への再生 + 撮影プロトコル
 

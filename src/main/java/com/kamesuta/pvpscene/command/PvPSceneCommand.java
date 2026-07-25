@@ -12,8 +12,11 @@ import com.kamesuta.pvpscene.play.PlayController;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * {@code /pvpscene} コマンドの実装.
@@ -26,9 +29,9 @@ import java.util.Locale;
  * /pvpscene record status [name]                  録画セッション状態 (省略時は全一覧)
  * /pvpscene record list                           録画中セッション一覧
  * /pvpscene play list                             保存済みリプレイ一覧
- * /pvpscene play start &lt;replayId&gt; [player]       リプレイを再生 (player 省略時は自分、admin は他人指定可)
- * /pvpscene play stop [player]                    再生を停止 (省略時は自分)
- * /pvpscene play status [player]                  再生状態 (省略時は全一覧)
+ * /pvpscene play start &lt;replayId&gt; [selector...]  リプレイを対象プレイヤーへ再生 (省略時は自分)
+ * /pvpscene play stop [selector...]                対象プレイヤーの再生を停止 (省略時は自分)
+ * /pvpscene play status [selector...]             再生状態 (省略時は全一覧)
  * /pvpscene reload                                config.yml を再読込
  * </pre>
  *
@@ -36,8 +39,7 @@ import java.util.Locale;
  * {@code start} で名付け {@code stop} で同名を指定して閉じる。同名の {@code start} はエラーになり、
  * コマブロの条件付きチェーン (conditional) を失敗させる。{@code stop} は保存まで (Bot 再生はしない)。
  *
- * <p>{@code play} 系: 再生は watcher 個人単位。{@code player} の明示指定は {@code pvpscene.admin} 権限が必要
- * (一般は自分視点のみ)。コンソール/RCON/コマブロは実行者が Player でないため {@code player} 引数が必須。
+ * <p>{@code play} 系: 再生は watcher 個人単位。プレイヤー名またはセレクターで複数の watcher を指定できる。
  *
  * <p>権限 {@code pvpscene.admin} (デフォルト OP)。usage は plugin.yml 参照。
  */
@@ -128,41 +130,66 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
 
     private void handlePlay(CommandSender sender, String[] a) {
         if (a.length == 0) {
-            send(sender, "§7使い方: /pvpscene play <list|start <replayId> [player]|stop [player]|status [player]>");
+            send(sender, "§7使い方: /pvpscene play <list|start <replayId> [selector...]|stop [selector...]|status [selector...]>");
             return;
         }
-        switch (a[0].toLowerCase(Locale.ROOT)) {
+        try {
+            switch (a[0].toLowerCase(Locale.ROOT)) {
             case "list" -> reply(sender, playController.list());
             case "start" -> {
                 if (a.length < 2) {
-                    send(sender, "§c使い方: /pvpscene play start <replayId> [player]");
+                    send(sender, "§c使い方: /pvpscene play start <replayId> [selector...]");
                     return;
                 }
                 String replayId = a[1];
-                Player watcher = a.length >= 3 ? Bukkit.getPlayerExact(a[2]) : null;
-                if (a.length >= 3 && watcher == null) {
-                    send(sender, "§cプレイヤーが見つかりません: " + a[2]);
+                if (a.length == 2) {
+                    reply(sender, playController.start(sender, replayId, null));
                     return;
                 }
-                reply(sender, playController.start(sender, replayId, watcher));
+                List<Player> watchers = selectPlayers(sender, a, 2);
+                if (watchers.isEmpty()) {
+                    send(sender, "§c再生対象プレイヤーが見つかりません: "
+                            + String.join(" ", Arrays.copyOfRange(a, 2, a.length)));
+                    return;
+                }
+                for (Player watcher : watchers) {
+                    reply(sender, playController.start(sender, replayId, watcher));
+                }
             }
             case "stop" -> {
-                Player watcher = a.length >= 2 ? Bukkit.getPlayerExact(a[1]) : null;
-                if (a.length >= 2 && watcher == null) {
-                    send(sender, "§cプレイヤーが見つかりません: " + a[1]);
+                if (a.length < 2) {
+                    reply(sender, playController.stop(sender, null));
                     return;
                 }
-                reply(sender, playController.stop(sender, watcher));
+                List<Player> watchers = selectPlayers(sender, a, 1);
+                if (watchers.isEmpty()) {
+                    send(sender, "§c停止対象プレイヤーが見つかりません: "
+                            + String.join(" ", Arrays.copyOfRange(a, 1, a.length)));
+                    return;
+                }
+                for (Player watcher : watchers) {
+                    reply(sender, playController.stop(sender, watcher));
+                }
             }
             case "status" -> {
-                Player watcher = a.length >= 2 ? Bukkit.getPlayerExact(a[1]) : null;
-                if (a.length >= 2 && watcher == null) {
-                    send(sender, "§cプレイヤーが見つかりません: " + a[1]);
+                if (a.length < 2) {
+                    reply(sender, playController.status(null));
                     return;
                 }
-                reply(sender, playController.status(watcher));
+                List<Player> watchers = selectPlayers(sender, a, 1);
+                if (watchers.isEmpty()) {
+                    send(sender, "§c確認対象プレイヤーが見つかりません: "
+                            + String.join(" ", Arrays.copyOfRange(a, 1, a.length)));
+                    return;
+                }
+                for (Player watcher : watchers) {
+                    reply(sender, playController.status(watcher));
+                }
             }
             default -> send(sender, "§c不明な play サブコマンド: " + a[0]);
+            }
+        } catch (IllegalArgumentException e) {
+            send(sender, "§cプレイヤーセレクターが不正です: " + e.getMessage());
         }
     }
 
@@ -201,16 +228,29 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
             if (top.equals("play") && sub.equals("start")) {
                 return filterPrefix(args[2], playController.replayIds());
             }
-            // play stop/status の第3引数 = プレイヤー名
+            // play stop/status の第3引数以降 = プレイヤーセレクター
             if (top.equals("play") && (sub.equals("stop") || sub.equals("status"))) {
-                return onlinePlayerNames(args[2]);
+                return playerTargetSuggestions(args[2]);
             }
         }
-        // play start の第4引数 = 再生視点プレイヤー名
-        if (args.length == 4
+        // record start の第4引数以降 = 録画対象プレイヤーセレクター
+        if (args.length >= 4
+                && args[0].equalsIgnoreCase("record")
+                && args[1].equalsIgnoreCase("start")) {
+            return playerTargetSuggestions(args[args.length - 1]);
+        }
+        // play start の第4引数以降 = 再生視点プレイヤーセレクター
+        if (args.length >= 4
                 && args[0].equalsIgnoreCase("play")
                 && args[1].equalsIgnoreCase("start")) {
-            return onlinePlayerNames(args[3]);
+            return playerTargetSuggestions(args[args.length - 1]);
+        }
+        // play stop/status は複数セレクターを指定可能
+        if (args.length >= 4
+                && args[0].equalsIgnoreCase("play")
+                && (args[1].equalsIgnoreCase("stop")
+                    || args[1].equalsIgnoreCase("status"))) {
+            return playerTargetSuggestions(args[args.length - 1]);
         }
         return List.of();
     }
@@ -224,7 +264,7 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
     private static void usage(CommandSender sender) {
         send(sender, "使い方: /pvpscene <record ...|play ...|reload>");
         send(sender, "§7record: start <name> <selector...> | stop <name> | status [name] | list");
-        send(sender, "§7play: list | start <replayId> [player] | stop [player] | status [player]");
+        send(sender, "§7play: list | start <replayId> [selector...] | stop [selector...] | status [selector...]");
     }
 
     private static List<String> filterPrefix(String prefix, List<String> source) {
@@ -238,15 +278,24 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
         return matches;
     }
 
-    private static List<String> onlinePlayerNames(String prefix) {
-        List<String> names = new ArrayList<>();
-        String p = prefix.toLowerCase(Locale.ROOT);
+    private static List<String> playerTargetSuggestions(String prefix) {
+        List<String> targets = new ArrayList<>(Arrays.asList("@a", "@p", "@s", "@r"));
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.getName().toLowerCase(Locale.ROOT).startsWith(p)) {
-                names.add(player.getName());
+            targets.add(player.getName());
+        }
+        return filterPrefix(prefix, targets);
+    }
+
+    private static List<Player> selectPlayers(CommandSender sender, String[] args, int fromIndex) {
+        Map<UUID, Player> players = new LinkedHashMap<>();
+        for (int i = fromIndex; i < args.length; i++) {
+            for (org.bukkit.entity.Entity entity : Bukkit.selectEntities(sender, args[i])) {
+                if (entity instanceof Player player) {
+                    players.putIfAbsent(player.getUniqueId(), player);
+                }
             }
         }
-        return names;
+        return List.copyOf(players.values());
     }
 
     private static void send(CommandSender sender, String message) {

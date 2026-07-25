@@ -144,7 +144,7 @@ public final class MatchController {
             return CommandResult.ok("録画を停止しましたが、アクションがないため保存をスキップしました: session=" + name + " id=" + replayId);
         }
         return CommandResult.ok("録画を保存しました: session=" + name + " id=" + replayId
-                + " (再生するには /pvpscene play start " + replayId + " <player>)");
+                + " (再生するには /pvpscene play start " + replayId + " [selector...])");
     }
 
     /**

@@ -32,9 +32,9 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 | サブコマンド | 引数 | 動作 |
 |---|---|---|
 | `play list` | — | 保存済みリプレイ一覧 (`ReplaySaver.getReplays()`。ディスク/DB/S3 いずれのバックエンドでも動作)。 |
-| `play start` | `<replayId> [player]` | リプレイを再生。`player` 省略時は自分視点。admin は他人指定可。コンソール/RCON/コマブロは `player` 必須。 |
-| `play stop` | `[player]` | 再生を停止 (省略時は自分)。 |
-| `play status` | `[player]` | 再生状態 (省略時は全一覧)。 |
+| `play start` | `<replayId> [selector...]` | 指定したリプレイを対象プレイヤーへ再生。複数のプレイヤー名や `@a` などのセレクターを指定できる。対象省略時は自分。 |
+| `play stop` | `[selector...]` | 対象プレイヤーの再生を停止。複数指定可能。対象省略時は自分。 |
+| `play status` | `[selector...]` | 対象プレイヤーの再生状態。省略時は全一覧。 |
 
 > 再生は **watcher 個人単位**。同一 replayId を複数人に再生しても、それぞれ独立の再生として扱いグループ管理はしない。
 
@@ -56,9 +56,9 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 
 # 再生
 /pvpscene play list
-/pvpscene play start pvpscene_1784820398445            # 自分視点 (Player 実行者)
-/pvpscene play start pvpscene_1784820398445 CinemaBot  # admin が Bot を再生視点に
-/pvpscene play stop
+/pvpscene play start pvpscene_1784820398445 CinemaBot
+/pvpscene play start pvpscene_1784820398445 @a[tag=spectator]
+/pvpscene play stop CinemaBot
 /pvpscene play status
 ```
 

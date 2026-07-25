@@ -9,6 +9,8 @@ import org.bukkit.entity.Player;
 import me.jumper251.replay.api.ReplayAPI;
 import me.jumper251.replay.filesystem.saving.ReplaySaver;
 import me.jumper251.replay.replaysystem.Replay;
+import me.jumper251.replay.replaysystem.replaying.ReplayHelper;
+import me.jumper251.replay.replaysystem.replaying.Replayer;
 
 /**
  * AdvancedReplay API のラッパ.
@@ -25,7 +27,7 @@ import me.jumper251.replay.replaysystem.Replay;
  *   <li>{@link ReplaySaver#exists(String)} static</li>
  * </ul>
  */
-public final class ReplayService {
+public class ReplayService {
 
     private final Logger logger;
     private final String namePrefix;
@@ -105,10 +107,59 @@ public final class ReplayService {
             return false;
         }
         try {
+            // ReplayAPI#playReplay は同一 watcher が再生中の場合に何もせず return
+            // する。このケースを成功扱いにすると、呼出し側だけが別 replayId を
+            // 記録して実際の映像と状態が食い違うため、明示的に拒否する。
+            if (ReplayHelper.replaySessions.containsKey(bot.getName())) {
+                logger.warning("再生視点プレイヤーは既にAdvancedReplay再生中です: watcher=" + bot.getName());
+                return false;
+            }
             ReplayAPI.getInstance().playReplay(id, bot);
             return true;
         } catch (Throwable t) {
             logger.severe("リプレイ再生で例外: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * watcher の実際のリプレイ再生を停止し、AdvancedReplay が保存していた視点・
+     * インベントリ等を復帰する.
+     *
+     * <p>AdvancedReplay の公開 {@link ReplayAPI} には再生停止メソッドがないため、
+     * 同プラグインが公開している watcher 名 → {@link Replayer} セッション表から
+     * {@link Replayer#stop()} を呼ぶ。{@code stop()} はタスクの取消、NPC/Entity の
+     * 破棄、ReplaySession の停止と watcher 復帰を一括で実施する。
+     *
+     * <p>Bukkit/AdvancedReplay の状態を操作するため、呼出し元は必ずメインスレッド
+     * (コマンドまたは Bukkit イベント) でなければならない。
+     *
+     * @return 実セッションを見つけ、停止処理の呼出しに成功した場合 true
+     */
+    public boolean stopPlayback(Player watcher) {
+        if (!isAvailable() || watcher == null || !watcher.isOnline()) {
+            return false;
+        }
+        if (!Bukkit.isPrimaryThread()) {
+            logger.warning("リプレイ停止がメインスレッド外から要求されました: watcher=" + watcher.getName());
+            return false;
+        }
+        try {
+            Replayer replayer = ReplayHelper.replaySessions.get(watcher.getName());
+            if (replayer == null || replayer.getWatchingPlayer() == null
+                    || !watcher.getUniqueId().equals(replayer.getWatchingPlayer().getUniqueId())) {
+                logger.warning("停止対象のAdvancedReplayセッションが見つかりません: watcher=" + watcher.getName());
+                return false;
+            }
+            replayer.stop();
+            // Replayer.stop() → ReplaySession.stopSession() がここでセッション表を除去する。
+            if (ReplayHelper.replaySessions.containsKey(watcher.getName())) {
+                logger.warning("AdvancedReplayセッションの停止後もセッションが残っています: watcher=" + watcher.getName());
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            logger.severe("リプレイ再生停止で例外: " + t);
             return false;
         }
     }

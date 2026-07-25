@@ -23,7 +23,9 @@
 
 > ProtocolLib 5.5.0 dev-build は **class file 69 (Java 25)** でコンパイルされている。
 > Paper を Java 21 で起動すると `UnsupportedClassVersionError` で ProtocolLib がロード不可。
-> よってサーバーは **Java 25 で起動** する。[run スキル](../.claude/skills/run/SKILL.md) の start.sh は Java25 を前提とする。
+> よってサーバーは **Java 25 で起動** する。`run/start.sh` と
+> `run/start_tmux.sh` は Java 25 未満を明示的に拒否する。必要なら
+> `PVPSCENE_JAVA=/absolute/path/to/java` で Java 25+ 実行ファイルを指定する。
 
 ## ProtocolLib の選定
 

@@ -1,0 +1,59 @@
+diff --git a/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerEntityTeleport.java b/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerEntityTeleport.java
+--- a/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerEntityTeleport.java
++++ b/src/main/java/com/comphenix/packetwrapper/WrapperPlayServerEntityTeleport.java
+@@ -34,10 +34,15 @@ public class WrapperPlayServerEntityTeleport extends AbstractPacket {
+ 			PacketType.Play.Server.ENTITY_TELEPORT;
+ 
+ 	static {
+-		// Temporary fix
++		/*
++		 * 1.21.2+ replaced the old EntityTeleport packet with
++		 * ClientboundEntityPositionSyncPacket. Numeric packet ids change between
++		 * patch releases, so ask ProtocolLib for the named current packet type.
++		 */
+ 		if (VersionUtil.isAbove(VersionUtil.VersionEnum.V1_21)) {
+-            int id = VersionUtil.isAbove(VersionUtil.VersionEnum.V1_21_10) ? 0x23 : 0x1F;
+-			TYPE = new PacketType(PacketType.Protocol.PLAY, PacketType.Sender.SERVER, id, "EntityPositionSync");
++			TYPE = PacketType.Play.Server.ENTITY_POSITION_SYNC;
+ 		}
+ 	}
+diff --git a/src/main/java/me/jumper251/replay/replaysystem/replaying/Replayer.java b/src/main/java/me/jumper251/replay/replaysystem/replaying/Replayer.java
+--- a/src/main/java/me/jumper251/replay/replaysystem/replaying/Replayer.java
++++ b/src/main/java/me/jumper251/replay/replaysystem/replaying/Replayer.java
+@@ -58,7 +58,7 @@ public class Replayer {
+ 	private int currentTicks;
+ 	private double speed, tmpTicks;
+ 	
+-	private boolean paused, started;
++	private boolean paused, started, stopped;
+@@ -107,7 +107,16 @@ public class Replayer {
+ 
+ 		this.speed = 1;
+ 		
+-		executeTick(0, ReplayingMode.PLAYING);
++		try {
++			executeTick(0, ReplayingMode.PLAYING);
++		} catch (Throwable throwable) {
++			// The first tick runs before the scheduled task is assigned.  Clean up
++			// the registered session instead of leaving a half-started replay which
++			// later makes stop() dereference a null task.
++			ReplaySystem.getInstance().getLogger().severe("Failed to start replay " + replay.getId() + ": " + throwable);
++			stop();
++			return false;
++		}
+@@ -136,7 +145,7 @@ public class Replayer {
+ 		};
+ 		
+-		this.run.runTaskTimerAsynchronously(ReplaySystem.getInstance(), 1, 1);
++		this.run.runTaskTimer(ReplaySystem.getInstance(), 1, 1);
+@@ -179,10 +188,12 @@ public class Replayer {
+ 	}
+ 	
+-	public void stop() {
++	public synchronized void stop() {
++		if (this.stopped) return;
++		this.stopped = true;
+ 		sendMessage(Messages.REPLAYING_FINISHED_WATCHING.getBuilder());
+ 		
+-		this.run.cancel();
++		if (this.run != null) this.run.cancel();

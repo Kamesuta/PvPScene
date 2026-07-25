@@ -50,6 +50,12 @@ mvn install:install-file \
 cp build/libs/Replay.jar /path/to/PvPScene/run/plugins/AdvancedReplay.jar
 ```
 
+Paper 1.21.8 + ProtocolLib 5.5 では、同梱の
+`spec/patches/advancedreplay-1.21.11-npc.patch` と
+`spec/patches/advancedreplay-1.21.8-entity-position-sync.patch` を順に適用してから
+ビルドする。後者は数値IDではなく `ENTITY_POSITION_SYNC` を使用し、初期化途中の
+Replayer停止もnull-safeにする。
+
 > パッチ無しでビルドすると、サーバー起動時に再生パス(NPC生成)で例外が出る。
 > パッチの根拠は [env-verification.md](env-verification.md) の issue/PR 調査結果。
 

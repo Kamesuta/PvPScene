@@ -3,7 +3,7 @@
 試合の録画 (record) と再生 (play) を **専用コマンド** で明示的に制御する。
 将来的にアリーナプラグインのイベントをフックする場合も、最終的にこのコマンドと同等の処理を呼ぶ設計にする。
 
-第1引数で `record` / `play` / `create_highlight` / `highlight` / `reload` に分岐する。record と play は **責務を完全に分離**:
+第1引数で `record` / `play` / `highlight` / `reload` に分岐する。record と play は **責務を完全に分離**:
 record は録画の開始/停止+保存まで、play は保存済みリプレイの再生/停止まで。record stop が Bot 再生を兼ねることはない (再生は play 任せ)。
 
 ## 権限
@@ -43,7 +43,7 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 
 | サブコマンド | 引数 | 動作 |
 |---|---|---|
-| `create_highlight` | `<replayId>` | 元リプレイを解析し、最大約200 tickの戦闘ハイライトと `PvPSceneCam` を含む `<replayId>_highlight` を非同期生成する。元ファイルは変更しない。 |
+| `highlight create` | `<replayId>` | 元リプレイを解析し、最大約200 tickの戦闘ハイライトと `PvPSceneCam` を含む `<replayId>_highlight` を非同期生成する。元ファイルは変更しない。 |
 | `highlight status` | `[replayId]` | `LOADING` / `ANALYZING` / `COMPOSING` / `SAVING` / `COMPLETED` / `FAILED` のジョブ状態を返す。 |
 
 出力IDがすでに存在する場合、または同じ出力のジョブがある場合は拒否する。既存リプレイの上書きはしない。
@@ -74,7 +74,7 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 /pvpscene play status
 
 # 自動ハイライト
-/pvpscene create_highlight pvp_sample1
+/pvpscene highlight create pvp_sample1
 /pvpscene highlight status pvp_sample1
 ```
 

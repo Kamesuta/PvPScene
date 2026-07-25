@@ -20,10 +20,28 @@ public final class CameraReplayHook implements IReplayHook {
         String cameraName = chat.getMessage().substring((HighlightReplayComposer.CAMERA_MARKER + ":").length());
         if (cameraName.isBlank() || !cameraName.equals(action.getName())) return;
         Player watcher=replayer.getWatchingPlayer();
+        if (watcher == null || !watcher.isOnline()) return;
         Runnable work=() -> { INPC npc=replayer.getNPCList().get(cameraName); if (npc != null) camera(watcher,npc.getId()); };
-        if (Bukkit.isPrimaryThread()) work.run(); else Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugin("PvPScene"), work);
+        runOnPrimaryThread(work);
     }
-    public void restore(Player watcher) { if (watcher == null) return; Runnable work=() -> camera(watcher, watcher.getEntityId()); if (Bukkit.isPrimaryThread()) work.run(); else Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugin("PvPScene"),work); }
+    public void restore(Player watcher) {
+        if (watcher == null || !watcher.isOnline()) return;
+        runOnPrimaryThread(() -> camera(watcher, watcher.getEntityId()));
+    }
+
+    private static void runOnPrimaryThread(Runnable work) {
+        try {
+            if (Bukkit.isPrimaryThread()) {
+                work.run();
+                return;
+            }
+            org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin("PvPScene");
+            if (plugin != null && plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, work);
+        } catch (RuntimeException ignored) {
+            // A replay finish during server shutdown must not make AdvancedReplay fail its cleanup.
+        }
+    }
+
     private static void camera(Player player, int entityId) {
         // ProtocolLib is a runtime soft-dependency and is deliberately accessed reflectively so
         // PvPScene can still compile/load on servers where it is absent.
@@ -35,10 +53,43 @@ public final class CameraReplayHook implements IReplayHook {
             Object packet=manager.getClass().getMethod("createPacket", Class.forName("com.comphenix.protocol.PacketType")).invoke(manager,camera);
             Object integers=packet.getClass().getMethod("getIntegers").invoke(packet);
             integers.getClass().getMethod("write", int.class, Object.class).invoke(integers,0,Integer.valueOf(entityId));
-            for (Method method : manager.getClass().getMethods()) if (method.getName().equals("sendServerPacket") && method.getParameterCount() >= 2) {
-                Object[] args=new Object[method.getParameterCount()]; args[0]=player; args[1]=packet;
-                for(int i=2;i<args.length;i++) args[i]=Boolean.FALSE; method.invoke(manager,args); break;
-            }
-        } catch (ReflectiveOperationException ignored) { /* ProtocolLib absence must not break replay playback. */ }
+            Method send = selectSendServerPacketMethod(manager.getClass(), player, packet);
+            if (send != null) send.invoke(manager, sendServerPacketArguments(send, player, packet));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // ProtocolLib absence/version skew must not break AdvancedReplay start or finish.
+        }
+    }
+
+    /**
+     * Select only the two ProtocolLib PacketStream overloads which can send a camera packet.
+     * In particular, do not call the four-argument overload: its third parameter is a
+     * NetworkMarker, not a boolean.  getMethods() does not guarantee an overload order.
+     */
+    static Method selectSendServerPacketMethod(Class<?> managerClass, Object player, Object packet) {
+        Method twoArgument = null;
+        for (Method method : managerClass.getMethods()) {
+            if (!method.getName().equals("sendServerPacket") || !acceptsPlayerAndPacket(method, player, packet)) continue;
+            Class<?>[] parameters = method.getParameterTypes();
+            if (parameters.length == 3 && isBoolean(parameters[2])) return method;
+            if (parameters.length == 2) twoArgument = method;
+        }
+        return twoArgument;
+    }
+
+    static Object[] sendServerPacketArguments(Method method, Object player, Object packet) {
+        return method.getParameterCount() == 3
+                ? new Object[] { player, packet, Boolean.FALSE }
+                : new Object[] { player, packet };
+    }
+
+    private static boolean acceptsPlayerAndPacket(Method method, Object player, Object packet) {
+        Class<?>[] parameters = method.getParameterTypes();
+        return parameters.length >= 2
+                && parameters[0].isInstance(player)
+                && parameters[1].isInstance(packet);
+    }
+
+    private static boolean isBoolean(Class<?> type) {
+        return type == boolean.class || type == Boolean.class;
     }
 }

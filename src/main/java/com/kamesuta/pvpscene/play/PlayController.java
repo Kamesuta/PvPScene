@@ -113,7 +113,17 @@ public final class PlayController implements Listener {
                     + " (/pvpscene play list で確認してください)。");
         }
 
-        // 同一 watcher が既に再生中なら先に停止はしない (AdvancedReplay 側の挙動に委ねる)。
+        // AdvancedReplay は同一 watcher の playReplay を黙って無視する。そのため
+        // PvPScene が管理している既存セッションは先に実際に停止する。停止できない
+        // ときは状態の食い違いを避けて開始しない。
+        PlaySession previous = sessions.get(target.getUniqueId());
+        if (previous != null && !replayService.stopPlayback(target)) {
+            return CommandResult.fail("既存のリプレイ再生を停止できませんでした: watcher="
+                    + target.getName() + " id=" + previous.replayId());
+        }
+        if (previous != null) {
+            sessions.remove(target.getUniqueId());
+        }
         boolean playing = replayService.playTo(target, replayId);
         if (!playing) {
             return CommandResult.fail("リプレイの再生開始に失敗しました: id=" + replayId + " watcher=" + target.getName());
@@ -146,12 +156,17 @@ public final class PlayController implements Listener {
             }
         }
 
-        PlaySession s = sessions.remove(target.getUniqueId());
+        PlaySession s = sessions.get(target.getUniqueId());
         if (s == null) {
             return CommandResult.fail(target.getName() + " は再生中ではありません。");
         }
-        // AdvancedReplay 側の再生停止 API は watcher 単位の明示的停止がないため、
-        // セッション管理上の破棄のみ行う。実再生の終了は ReplaySessionFinishEvent に委ねる。
+        // stopPlayback は Replayer.stop() を通じて AdvancedReplay の ReplaySession と
+        // watcher の視点を復帰する。失敗時は状態を残し、再試行や自然終了イベントに委ねる。
+        if (!replayService.stopPlayback(target)) {
+            return CommandResult.fail("実際のリプレイ再生を停止できませんでした: watcher=" + target.getName()
+                    + " id=" + s.replayId());
+        }
+        sessions.remove(target.getUniqueId());
         return CommandResult.ok("再生セッションを終了しました: watcher=" + target.getName() + " id=" + s.replayId());
     }
 
@@ -224,8 +239,12 @@ public final class PlayController implements Listener {
         if (watcher == null) {
             return;
         }
-        PlaySession s = sessions.remove(watcher.getUniqueId());
-        if (s != null) {
+        PlaySession s = sessions.get(watcher.getUniqueId());
+        // 同じ watcher が短時間に別リプレイを開始した場合、古い終了イベントで
+        // 新しいPvPSceneセッションを消さない。イベントには replay が含まれるため
+        // IDを照合してから除去する。
+        if (s != null && event.getReplay() != null && s.replayId().equals(event.getReplay().getId())) {
+            sessions.remove(watcher.getUniqueId());
             logger.info("リプレイ再生が終了しました: watcher=" + watcher.getName() + " id=" + s.replayId());
         }
     }

@@ -4,6 +4,7 @@ AdvancedReplay が Paper 1.21.9+ / ProtocolLib 5.5 で**再生時の NPC 生成�
 後日、AdvancedReplay 本家へ PR として提出するための完全な情報をここにまとめる。
 
 - パッチファイル: [advancedreplay-1.21.11-npc.patch](advancedreplay-1.21.11-npc.patch)
+- Paper 1.21.8 の EntityPositionSync / 安全停止: [advancedreplay-1.21.8-entity-position-sync.patch](advancedreplay-1.21.8-entity-position-sync.patch)
 - 関連: 上流の調査経緯は [../env-verification.md](../env-verification.md)
 
 ---
@@ -43,6 +44,17 @@ AdvancedReplay 1.8.19 (master, 2026-07-22 時点) は、Minecraft 1.21.9+ でリ
 - [PR #253](https://github.com/Jumper251/AdvancedReplay/pull/253)「update to 26.1.2」— (1) の修正を含むが **未マージ (CLOSED)**。所有者 Jumper251 は「build.gradle/version の修正は push した」とコメントしたが、`PacketNPC.java` の `PlayerInfoData` シグネチャは master に反映されていない (2026-07-22 の master で実確認)。
 
 ## 変更内容 (3ファイル)
+
+## Paper 1.21.8 の追加修正
+
+`WrapperPlayServerEntityTeleport` は 1.21.2+ で `EntityPositionSync` を使う必要が
+あります。数値パケットIDを手で指定すると Paper 1.21.8 では別パケットに解決され、
+`setEntityID` が `FieldAccessException` を投げます。`PacketType.Play.Server.ENTITY_POSITION_SYNC`
+を使い、ProtocolLibが現在のスキーマを選ぶようにします。
+
+また `Replayer.start()` は最初の tick がスケジュールタスク生成前に失敗し得るため、
+`Replayer.stop()` を冪等・null-safeにし、tick実行を同期タスクにします。失敗時も
+ReplaySession、NPC、カメラ、watcher 状態を通常の stop 経路で復帰します。
 
 ### 1. `WrapperPlayServerPlayerInfo.java` (バンドル PacketWrapper)
 

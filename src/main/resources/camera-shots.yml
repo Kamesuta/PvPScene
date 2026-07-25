@@ -1,0 +1,19 @@
+# PvPScene cinematic camera presets. The Java defaults are used when this resource is unavailable.
+version: 1
+safe_defaults:
+  minimum_distance: 3.0
+  maximum_distance: 18.0
+  collision_clearance: 0.4
+shots:
+  - id: wide
+    beats: [APPROACH, FINISH]
+  - id: over_shoulder
+    beats: [EXCHANGE, COMBO]
+  - id: side_track
+    beats: [EXCHANGE]
+  - id: ranged
+    beats: [RANGED]
+  - id: low_push_in
+    beats: [IMPACT]
+  - id: arc_overhead
+    beats: [KNOCKBACK, FINISH]

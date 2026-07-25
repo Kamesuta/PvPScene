@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 
 import com.kamesuta.pvpscene.match.MatchController;
 import com.kamesuta.pvpscene.play.PlayController;
+import com.kamesuta.pvpscene.highlight.HighlightController;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,7 +47,8 @@ import java.util.UUID;
 public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> TOP_COMMANDS =
-            Arrays.asList("record", "play", "reload");
+            Arrays.asList("record", "play", "create_highlight", "highlight", "reload");
+    private static final List<String> HIGHLIGHT_SUBS = List.of("status");
     private static final List<String> RECORD_SUBS =
             Arrays.asList("start", "stop", "status", "list");
     private static final List<String> PLAY_SUBS =
@@ -54,6 +56,7 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
 
     private final MatchController recordController;
     private final PlayController playController;
+    private final HighlightController highlightController;
     private final Runnable onReload;
 
     /**
@@ -64,8 +67,16 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
     public PvPSceneCommand(MatchController recordController,
                            PlayController playController,
                            Runnable onReload) {
+        this(recordController, playController, null, onReload);
+    }
+
+    public PvPSceneCommand(MatchController recordController,
+                           PlayController playController,
+                           HighlightController highlightController,
+                           Runnable onReload) {
         this.recordController = recordController;
         this.playController = playController;
+        this.highlightController = highlightController;
         this.onReload = onReload;
     }
 
@@ -80,6 +91,8 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "record" -> handleRecord(sender, Arrays.copyOfRange(args, 1, args.length));
             case "play" -> handlePlay(sender, Arrays.copyOfRange(args, 1, args.length));
+            case "create_highlight" -> handleCreateHighlight(sender, Arrays.copyOfRange(args, 1, args.length));
+            case "highlight" -> handleHighlight(sender, Arrays.copyOfRange(args, 1, args.length));
             case "reload" -> {
                 onReload.run();
                 send(sender, "§aconfig.yml を再読込しました。");
@@ -90,6 +103,32 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
             }
         }
         return true;
+    }
+
+    // ---- highlight ----
+
+    private void handleCreateHighlight(CommandSender sender, String[] a) {
+        if (highlightController == null) {
+            send(sender, "§cハイライト機能を初期化できませんでした。");
+            return;
+        }
+        if (a.length != 1) {
+            send(sender, "§c使い方: /pvpscene create_highlight <replayId>");
+            return;
+        }
+        reply(sender, highlightController.create(sender, a[0]));
+    }
+
+    private void handleHighlight(CommandSender sender, String[] a) {
+        if (highlightController == null) {
+            send(sender, "§cハイライト機能を初期化できませんでした。");
+            return;
+        }
+        if (a.length == 0 || !a[0].equalsIgnoreCase("status") || a.length > 2) {
+            send(sender, "§c使い方: /pvpscene highlight status [replayId]");
+            return;
+        }
+        reply(sender, highlightController.status(a.length == 2 ? a[1] : null));
     }
 
     // ---- record ----
@@ -209,6 +248,12 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
             if (top.equals("play")) {
                 return filterPrefix(args[1], PLAY_SUBS);
             }
+            if (top.equals("highlight")) {
+                return filterPrefix(args[1], HIGHLIGHT_SUBS);
+            }
+            if (top.equals("create_highlight")) {
+                return filterPrefix(args[1], playController.replayIds());
+            }
             return List.of();
         }
         if (args.length == 3) {
@@ -239,6 +284,10 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
                 && args[1].equalsIgnoreCase("start")) {
             return playerTargetSuggestions(args[args.length - 1]);
         }
+        if (args.length == 3 && args[0].equalsIgnoreCase("highlight")
+                && args[1].equalsIgnoreCase("status")) {
+            return filterPrefix(args[2], playController.replayIds());
+        }
         // play start の第4引数以降 = 再生視点プレイヤーセレクター
         if (args.length >= 4
                 && args[0].equalsIgnoreCase("play")
@@ -262,9 +311,10 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
     }
 
     private static void usage(CommandSender sender) {
-        send(sender, "使い方: /pvpscene <record ...|play ...|reload>");
+        send(sender, "使い方: /pvpscene <record ...|play ...|create_highlight <replayId>|highlight status [replayId]|reload>");
         send(sender, "§7record: start <name> <selector...> | stop <name> | status [name] | list");
         send(sender, "§7play: list | start <replayId> [selector...] | stop [selector...] | status [selector...]");
+        send(sender, "§7highlight: create_highlight <replayId> | highlight status [replayId]");
     }
 
     private static List<String> filterPrefix(String prefix, List<String> source) {

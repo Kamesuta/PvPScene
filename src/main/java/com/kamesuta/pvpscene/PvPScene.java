@@ -1,6 +1,8 @@
 package com.kamesuta.pvpscene;
 
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 
 import com.kamesuta.pvpscene.bot.BotDirector;
 import com.kamesuta.pvpscene.command.PvPSceneCommand;
@@ -8,6 +10,11 @@ import com.kamesuta.pvpscene.config.PvPSceneConfig;
 import com.kamesuta.pvpscene.match.MatchController;
 import com.kamesuta.pvpscene.play.PlayController;
 import com.kamesuta.pvpscene.replay.ReplayService;
+import com.kamesuta.pvpscene.highlight.HighlightController;
+import com.kamesuta.pvpscene.highlight.replay.CameraReplayHook;
+
+import me.jumper251.replay.api.ReplayAPI;
+import me.jumper251.replay.api.ReplaySessionFinishEvent;
 
 /**
  * PvPScene プラグイン本体.
@@ -32,6 +39,10 @@ public final class PvPScene extends JavaPlugin {
     private BotDirector botDirector;
     private MatchController matchController;
     private PlayController playController;
+    private HighlightController highlightController;
+    private CameraReplayHook cameraReplayHook;
+    private Listener cameraFinishListener;
+    private boolean cameraHookRegistered;
 
     @Override
     public void onEnable() {
@@ -46,10 +57,27 @@ public final class PvPScene extends JavaPlugin {
         // 再生終了イベントリスナー (AdvancedReplay 有効時のみ。softdepend なので存在チェック必須)
         if (replayService.isAvailable()) {
             getServer().getPluginManager().registerEvents(playController, this);
+            this.highlightController = new HighlightController(this, getLogger(), replayService, config);
+            this.cameraReplayHook = new CameraReplayHook();
+            try {
+                ReplayAPI.getInstance().registerHook(cameraReplayHook);
+                this.cameraHookRegistered = true;
+                this.cameraFinishListener = new Listener() { };
+                getServer().getPluginManager().registerEvent(ReplaySessionFinishEvent.class, cameraFinishListener,
+                        EventPriority.MONITOR, (listener, event) -> {
+                            if (event instanceof ReplaySessionFinishEvent finished && cameraReplayHook != null) {
+                                cameraReplayHook.restore(finished.getPlayer());
+                            }
+                        }, this, true);
+            } catch (Throwable error) {
+                // Highlight generation can still run; only automatic camera attachment is unavailable.
+                this.cameraHookRegistered = false;
+                getLogger().warning("カメラHookを登録できませんでした。通常視点で再生します: " + error);
+            }
         }
 
         // コマンド登録
-        PvPSceneCommand executor = new PvPSceneCommand(matchController, playController, this::reloadConfig0);
+        PvPSceneCommand executor = new PvPSceneCommand(matchController, playController, highlightController, this::reloadConfig0);
         if (getCommand("pvpscene") != null) {
             getCommand("pvpscene").setExecutor(executor);
             getCommand("pvpscene").setTabCompleter(executor);
@@ -70,6 +98,26 @@ public final class PvPScene extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (cameraReplayHook != null) {
+            try {
+                if (playController != null) {
+                    for (PlayController.PlaySession session : playController.sessions()) {
+                        cameraReplayHook.restore(getServer().getPlayer(session.watcher()));
+                    }
+                }
+                ReplayAPI api = ReplayAPI.getInstance();
+                if (cameraHookRegistered && api != null) {
+                    api.unregisterHook(cameraReplayHook);
+                }
+            } catch (Throwable t) {
+                getLogger().warning("カメラHookの解除で例外: " + t);
+            } finally {
+                cameraHookRegistered = false;
+            }
+        }
+        if (highlightController != null) {
+            highlightController.close();
+        }
         // 進行中の録画があれば安全のため停止 (保存はしない)
         if (matchController != null) {
             for (MatchController.MatchSession s : matchController.sessions()) {
@@ -92,6 +140,9 @@ public final class PvPScene extends JavaPlugin {
         reloadConfig();
         this.config = loadConfig0();
         botDirector.setConfig(config);
+        if (highlightController != null) {
+            highlightController.setConfig(config);
+        }
         // replayService (namePrefix) / MatchController は config に依存しないので差し替え不要。
         // prefix を変更した場合は再起動で反映される。
     }

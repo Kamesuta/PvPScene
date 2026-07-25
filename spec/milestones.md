@@ -42,6 +42,17 @@
 - [ ] Bot が接続している前提で、再生が Bot 視点で始まるか検証
 - [ ] `ReplaySessionFinishEvent` のリッスン
 
+## M2.5: 自動ハイライト変換（実装中）
+
+目標: 保存済みのPvPリプレイから、約10秒の戦闘ハイライトと自動カメラを持つ別リプレイを作る。
+
+- [x] `/pvpscene create_highlight <replayId>` と `highlight status` の非同期ジョブ状態
+- [x] 出力ID `<replayId>_highlight`、重複・既存出力の拒否
+- [x] ReplayAnalyzer / CameraDirector / HighlightReplayComposer の変換パイプライン
+- [x] CameraReplayHook の登録と再生終了時の視点復帰
+- [x] リプレイIDのpath traversal防止、保存完了確認、停止時の非同期ジョブ打ち切り
+- [ ] `pvp_sample1`〜`pvp_sample3` 実機変換・スクリーンショットQA
+
 ## M3: Bot クライアント (別リポジトリ/別設計)
 
 目標: HeadlessMc クライアントがシネマティック視線で録画する。

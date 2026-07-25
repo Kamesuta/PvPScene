@@ -31,6 +31,20 @@ cinematic:
   # 視線の動きモード: ORBIT / GLIDE / FIXED
   mode: ORBIT
 
+# AdvancedReplay の録画から自動ハイライトを作る設定。
+# duration-ticks=200 は約10秒（Minecraft 20 tick/秒）。
+highlight:
+  # 60..1200 tick。範囲外は200へフォールバック。
+  duration-ticks: 200
+  # 60..duration-ticks。これを超えない短い入力は TOO_SHORT。
+  minimum-duration-ticks: 60
+  # ショット数は3..5。maximumがminimum未満ならminimumへ揃える。
+  minimum-shots: 3
+  maximum-shots: 5
+  camera:
+    # 有効時はカメラ生成側でブロック衝突を回避し、難しい場合は俯瞰へフォールバックします。
+    collision-enabled: true
+
 # Discord 投稿 (後で設計)
 discord:
   enabled: false

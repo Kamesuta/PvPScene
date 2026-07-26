@@ -1,0 +1,4 @@
+interface:
+  display_name: "PvPScene Camera Contract"
+  short_description: "Keep Java and TypeScript camera evaluators synchronized"
+  default_prompt: "Use $pvpscene-camera-contract to update the PvPScene camera evaluator in Java and TypeScript with matching contract tests."

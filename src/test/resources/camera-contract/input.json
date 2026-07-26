@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "replayId": "moving-fighters-contract",
+  "durationTicks": 120,
+  "selection": {
+    "startTick": 0,
+    "endTick": 120,
+    "focusTick": 60
+  },
+  "roles": {
+    "attacker": "a",
+    "defender": "b"
+  },
+  "tracks": [
+    {
+      "id": "a",
+      "origin": [0.0, 64.0, 0.0],
+      "velocity": [0.08, 0.0, 0.02],
+      "verticalPattern": [0.0, 0.15, -0.1, 0.2]
+    },
+    {
+      "id": "b",
+      "origin": [7.0, 64.0, 1.0],
+      "velocity": [0.03, 0.0, 0.1],
+      "verticalPattern": [0.1, -0.2, 0.25, 0.0]
+    }
+  ],
+  "events": [
+    {"tick": 30, "type": "HURT", "subject": "b", "magnitude": 1.0},
+    {"tick": 40, "type": "HURT", "subject": "b", "magnitude": 1.0},
+    {"tick": 50, "type": "HURT", "subject": "b", "magnitude": 1.0},
+    {"tick": 60, "type": "CRITICAL", "subject": "b", "magnitude": 1.5},
+    {"tick": 70, "type": "HURT", "subject": "b", "magnitude": 1.0},
+    {"tick": 80, "type": "HURT", "subject": "b", "magnitude": 1.0}
+  ]
+}

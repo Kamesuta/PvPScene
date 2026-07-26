@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src",
     "test:e2e": "playwright test",
+    "test:contract": "mvn -q -f ../../pom.xml -Dtest=CameraContractTest test && vitest run src/camera-contract.test.ts",
+    "test:contract:update": "mvn -q -f ../../pom.xml -Dcamera.contract.update=true -Dtest=CameraContractTest test && npm run test:contract",
     "import-replay": "node scripts/import-replay.mjs"
   },
   "dependencies": {

@@ -15,6 +15,9 @@ import com.kamesuta.pvpscene.highlight.analysis.ReplayAnalysis;
 
 /** Deterministic, data-driven camera composer. */
 public final class CameraDirector {
+    private static final double PREVIEW_VERTICAL_FOV = 55;
+    private static final double SUBJECT_BODY_RADIUS = 1.05;
+    private static final double FRAMING_PADDING = 1.12;
     private volatile CameraDefinition definition;
 
     public CameraDirector(CameraDefinition definition) {
@@ -67,6 +70,8 @@ public final class CameraDirector {
             CameraDefinition.Shot shot = selectedShot.shot();
             List<CameraPoint> samples = new ArrayList<>(end - start);
             CameraPoint filtered = null;
+            CameraPoint filteredLookAt = null;
+            double framingDistance = Double.NaN;
             for (int tick = start; tick < end; tick++) {
                 double progress = (tick - start) / (double) Math.max(1, end - start - 1);
                 CameraDefinition.Vec3 keyPosition = keyframe(shot, progress, true);
@@ -80,14 +85,18 @@ public final class CameraDirector {
                 CameraDefinition.Vec3 positionOffset = add(shot.position().offset(), keyPosition);
                 CameraDefinition.Vec3 lookOffset = add(shot.lookAt().offset(), keyLook);
                 CameraPoint rawPosition = offset(positionAnchor, basis, positionOffset);
-                CameraPoint lookAt = offset(lookAnchor, basis, lookOffset);
+                CameraPoint rawLookAt = offset(lookAnchor, basis, lookOffset);
                 CameraPoint followed = follow(filtered, rawPosition, shot.follow(), config.constraints());
-                CameraPoint oriented = constrainOrientation(oriented(
-                        constrainDistance(followed, lookAt, config.constraints()), lookAt),
+                CameraPoint lookAt = follow(filteredLookAt, rawLookAt, shot.follow(), config.constraints());
+                CameraPoint distanceConstrained = constrainDistance(followed, lookAt, config.constraints());
+                FramingResult framing = frameGroupShot(distanceConstrained, lookAt, shot, subjects, tick, framingDistance);
+                CameraPoint oriented = constrainOrientation(oriented(framing.camera(), lookAt),
                         filtered, config.constraints());
                 CameraPoint resolved = collision.resolve(oriented, lookAt, config.constraints());
                 samples.add(resolved);
                 filtered = resolved;
+                filteredLookAt = lookAt;
+                framingDistance = framing.distance();
             }
             shots.add(new CameraShot(shot.id(), selectedShot.beat(), start, end, samples));
         }
@@ -285,6 +294,35 @@ public final class CameraDirector {
                 camera.yaw(), camera.pitch(), camera.world());
     }
 
+    private static FramingResult frameGroupShot(CameraPoint camera, CameraPoint lookAt,
+                                                CameraDefinition.Shot shot, SubjectContext subjects,
+                                                int tick, double previousDistance) {
+        if (shot.position().anchor() != CameraDefinition.Anchor.FIGHT_MIDPOINT
+                || shot.lookAt().anchor() != CameraDefinition.Anchor.FIGHT_MIDPOINT) {
+            return new FramingResult(camera, Double.NaN);
+        }
+        CameraPoint primary = at(subjects.primary(), tick);
+        CameraPoint secondary = at(subjects.secondary(), tick);
+        double primaryRadius = Math.sqrt(Math.pow(primary.x()-lookAt.x(), 2)
+                + Math.pow(primary.y()+.9-lookAt.y(), 2) + Math.pow(primary.z()-lookAt.z(), 2));
+        double secondaryRadius = Math.sqrt(Math.pow(secondary.x()-lookAt.x(), 2)
+                + Math.pow(secondary.y()+.9-lookAt.y(), 2) + Math.pow(secondary.z()-lookAt.z(), 2));
+        double radius = Math.max(primaryRadius, secondaryRadius) + SUBJECT_BODY_RADIUS;
+        double required = radius / Math.sin(Math.toRadians(PREVIEW_VERTICAL_FOV / 2)) * FRAMING_PADDING;
+        double held = Double.isFinite(previousDistance)
+                ? Math.max(required, previousDistance * .985) : required;
+        double dx = camera.x()-lookAt.x(), dy = camera.y()-lookAt.y(), dz = camera.z()-lookAt.z();
+        double distance = Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if (distance >= held) return new FramingResult(camera, held);
+        if (distance < .0001) {
+            dx = 0; dy = .2; dz = -1;
+            distance = Math.sqrt(1.04);
+        }
+        double ratio = held / distance;
+        return new FramingResult(new CameraPoint(lookAt.x()+dx*ratio, lookAt.y()+dy*ratio,
+                lookAt.z()+dz*ratio, camera.yaw(), camera.pitch(), camera.world()), held);
+    }
+
     private static CameraPoint constrainOrientation(CameraPoint current, CameraPoint previous,
                                                     CameraDefinition.Constraints constraints) {
         if (previous == null) return current;
@@ -325,4 +363,5 @@ public final class CameraDirector {
                                   String secondaryName, List<CameraPoint> secondary) {}
     private record Basis(double forwardX, double forwardZ, double rightX, double rightZ) {}
     private record SelectedShot(CameraDefinition.Beat beat, CameraDefinition.Shot shot) {}
+    private record FramingResult(CameraPoint camera, double distance) {}
 }

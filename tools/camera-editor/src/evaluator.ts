@@ -49,7 +49,7 @@ export function evaluateSequence(definition: CameraDefinition, replay: ReplayPre
   }
   for (let index=0; index<boundaries.length; index++) boundaries[index] += replay.selection.startTick;
   return chosen.map((value, index) => evaluateShot(value.id, value.slot.beat,
-    definition.shots[value.id], replay, boundaries[index], boundaries[index + 1]));
+    definition.shots[value.id], replay, boundaries[index], boundaries[index + 1], definition.constraints));
 }
 
 function proportional(boundaries: number[], chosen: {slot: SequenceSlot; id: string}[],
@@ -68,11 +68,13 @@ function proportional(boundaries: number[], chosen: {slot: SequenceSlot; id: str
 
 export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayPreview,
                              startTick = replay.selection.startTick,
-                             endTick = replay.selection.endTick): EvaluatedShot {
+                             endTick = replay.selection.endTick,
+                             constraints: Record<string, number | boolean> = {}): EvaluatedShot {
   const samples: CameraSample[] = [];
   let previous: Point | undefined;
   let previousLookAt: Point | undefined;
   let previousFramingDistance: number | undefined;
+  let previousYaw: number | undefined;
   const side = sideFor(replay);
   for (let tick = startTick; tick < endTick; tick++) {
     const progress = (tick - startTick) / Math.max(1, endTick - startTick - 1);
@@ -88,15 +90,19 @@ export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayP
       interpolateFrames(shot, progress, "position")));
     const rawLookAt = offset(lookAnchor, basis, add(shot["look-at"].offset ?? ZERO,
       interpolateFrames(shot, progress, "look")));
-    const followed = follow(previous, position, shot);
-    const lookAt = follow(previousLookAt, rawLookAt, shot);
-    const framing = frameGroupShot(followed, lookAt, shot, replay, tick, previousFramingDistance);
+    const followed = follow(previous, position, shot, constraints);
+    const lookAt = follow(previousLookAt, rawLookAt, shot, constraints);
+    const distanceConstrained = constrainDistance(followed, lookAt, constraints);
+    const framing = frameGroupShot(distanceConstrained, lookAt, shot, replay, tick, previousFramingDistance);
     const filtered = framing.camera;
     previousFramingDistance = framing.distance;
     previous = filtered;
     previousLookAt = lookAt;
     const dx = lookAt.x - filtered.x, dy = lookAt.y - filtered.y, dz = lookAt.z - filtered.z;
-    samples.push({ ...filtered, yaw: Math.atan2(-dx, dz) * 180 / Math.PI,
+    const rawYaw = Math.atan2(-dx, dz) * 180 / Math.PI;
+    const yaw = constrainYaw(previousYaw, rawYaw, constraints);
+    previousYaw = yaw;
+    samples.push({ ...filtered, yaw,
       pitch: -Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI, lookAt });
   }
   return { id, beat, startTick, endTick, samples };
@@ -178,12 +184,44 @@ function interpolateFrames(shot: Shot, progress: number, field: "position" | "lo
   return lerp((before[field] ?? ZERO) as Vec3, (after[field] ?? ZERO) as Vec3, t);
 }
 
-function follow(previous: Point | undefined, target: Point, shot: Shot): Point {
+function follow(previous: Point | undefined, target: Point, shot: Shot,
+                constraints: Record<string, number | boolean>): Point {
   if (!previous) return target;
   const delta = sub(target, previous), distance = length(delta);
   if (distance <= shot.follow["dead-zone"]) return previous;
-  const step = Math.min(shot.follow["max-speed"], distance * shot.follow.smoothing);
+  const globalMaximum = numericConstraint(constraints, "maximum-move-per-tick", Number.POSITIVE_INFINITY);
+  const step = Math.min(shot.follow["max-speed"], globalMaximum, distance * shot.follow.smoothing);
   return addPoint(previous, scale(delta, step / (distance || 1)));
+}
+
+function constrainDistance(camera: Point, target: Point,
+                           constraints: Record<string, number | boolean>): Point {
+  const minimum = numericConstraint(constraints, "minimum-subject-distance", 0);
+  const maximum = numericConstraint(constraints, "maximum-subject-distance", Number.POSITIVE_INFINITY);
+  let delta = sub(camera, target);
+  let distance = length(delta);
+  if (distance < .001) {
+    delta = { x: 0, y: 0, z: -1 };
+    distance = 1;
+  }
+  const wanted = Math.max(minimum, Math.min(maximum, distance));
+  if (Math.abs(wanted-distance) < .001) return camera;
+  return addPoint(target, scale(delta, wanted/distance));
+}
+
+function constrainYaw(previous: number | undefined, current: number,
+                      constraints: Record<string, number | boolean>): number {
+  if (previous === undefined) return current;
+  const maximum = numericConstraint(constraints, "maximum-yaw-per-tick", Number.POSITIVE_INFINITY);
+  let delta = (current-previous) % 360;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return previous + Math.max(-maximum, Math.min(maximum, delta));
+}
+
+function numericConstraint(constraints: Record<string, number | boolean>, name: string, fallback: number) {
+  const value = constraints[name];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
 function frameGroupShot(camera: Point, lookAt: Point, shot: Shot, replay: ReplayPreview,

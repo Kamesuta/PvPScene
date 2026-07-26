@@ -41,7 +41,10 @@ PVPSCENE_DEV_CAMERA_TARGET=run/plugins/PvPScene/camera-shots.yml npm run dev
 
 ```bash
 npm test
+npm run test:contract
 npm run test:e2e
 ```
 
 E2EテストはPlaywrightとローカルChromeを使い、ショット選択と追従パラメータの反映を検証します。
+`test:contract` はJava実行系とTypeScriptプレビューを同じ入力・全tickで比較します。意図した仕様変更で
+両実装を更新した場合だけ `npm run test:contract:update` でgolden fixtureを更新してください。

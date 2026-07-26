@@ -201,7 +201,8 @@ function recalculate() {
   if (!definition || !replay) return;
   evaluated = previewMode === "shot"
     ? [evaluateShot(selectedShotId, definition.shots[selectedShotId].beats[0] ?? "EXCHANGE",
-        definition.shots[selectedShotId], replay)]
+        definition.shots[selectedShotId], replay, replay.selection.startTick,
+        replay.selection.endTick, definition.constraints)]
     : evaluateSequence(definition, replay);
   renderShotList(); renderCutTimeline(); renderKeyframes(); updateFrame();
 }

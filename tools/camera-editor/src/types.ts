@@ -12,6 +12,7 @@ export interface Follow {
   smoothing: number;
   "dead-zone": number;
   "max-speed": number;
+  "max-acceleration": number;
 }
 export interface Keyframe { time: number; position: Vec3; look?: Vec3 }
 export interface Shot {

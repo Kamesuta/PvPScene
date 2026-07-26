@@ -71,6 +71,8 @@ public final class CameraDirector {
             List<CameraPoint> samples = new ArrayList<>(end - start);
             CameraPoint filtered = null;
             CameraPoint filteredLookAt = null;
+            Motion cameraVelocity = Motion.ZERO;
+            Motion lookVelocity = Motion.ZERO;
             double framingDistance = Double.NaN;
             for (int tick = start; tick < end; tick++) {
                 double progress = (tick - start) / (double) Math.max(1, end - start - 1);
@@ -86,14 +88,20 @@ public final class CameraDirector {
                 CameraDefinition.Vec3 lookOffset = add(shot.lookAt().offset(), keyLook);
                 CameraPoint rawPosition = offset(positionAnchor, basis, positionOffset);
                 CameraPoint rawLookAt = offset(lookAnchor, basis, lookOffset);
-                CameraPoint followed = follow(filtered, rawPosition, shot.follow(), config.constraints());
-                CameraPoint lookAt = follow(filteredLookAt, rawLookAt, shot.follow(), config.constraints());
-                CameraPoint distanceConstrained = constrainDistance(followed, lookAt, config.constraints());
-                FramingResult framing = frameGroupShot(distanceConstrained, lookAt, shot, subjects, tick, framingDistance);
-                CameraPoint oriented = constrainOrientation(oriented(framing.camera(), lookAt),
+                FollowResult lookFollow = follow(filteredLookAt, lookVelocity, rawLookAt,
+                        shot.follow(), config.constraints());
+                CameraPoint lookAt = lookFollow.point();
+                CameraPoint distanceTarget = constrainDistance(rawPosition, lookAt, config.constraints());
+                FramingResult framing = frameGroupShot(distanceTarget, lookAt, shot, subjects, tick, framingDistance);
+                FollowResult positionFollow = follow(filtered, cameraVelocity, framing.camera(),
+                        shot.follow(), config.constraints());
+                CameraPoint followed = positionFollow.point();
+                CameraPoint oriented = constrainOrientation(oriented(followed, lookAt),
                         filtered, config.constraints());
                 CameraPoint resolved = collision.resolve(oriented, lookAt, config.constraints());
                 samples.add(resolved);
+                cameraVelocity = filtered == null ? Motion.ZERO : Motion.between(filtered, resolved);
+                lookVelocity = lookFollow.velocity();
                 filtered = resolved;
                 filteredLookAt = lookAt;
                 framingDistance = framing.distance();
@@ -268,17 +276,20 @@ public final class CameraDirector {
                 0, 0, anchor.world());
     }
 
-    private static CameraPoint follow(CameraPoint previous, CameraPoint target, CameraDefinition.Follow follow,
-                                      CameraDefinition.Constraints constraints) {
-        if (previous == null) return target;
-        double dx = target.x()-previous.x(), dy = target.y()-previous.y(), dz = target.z()-previous.z();
-        double distance = Math.sqrt(dx*dx+dy*dy+dz*dz);
-        if (distance <= follow.deadZone()) return previous;
-        double step = Math.min(Math.min(follow.maxSpeed(), constraints.maximumMovePerTick()),
-                distance * follow.smoothing());
-        double ratio = distance == 0 ? 1 : step / distance;
-        return new CameraPoint(previous.x()+dx*ratio, previous.y()+dy*ratio, previous.z()+dz*ratio,
-                previous.yaw(), previous.pitch(), target.world());
+    private static FollowResult follow(CameraPoint previous, Motion velocity, CameraPoint target,
+                                       CameraDefinition.Follow follow,
+                                       CameraDefinition.Constraints constraints) {
+        if (previous == null) return new FollowResult(target, Motion.ZERO);
+        Motion error = Motion.between(previous, target);
+        Motion desiredVelocity = error.length() <= follow.deadZone()
+                ? Motion.ZERO : error.scale(follow.smoothing());
+        double maximumSpeed = Math.min(follow.maxSpeed(), constraints.maximumMovePerTick());
+        desiredVelocity = desiredVelocity.limit(maximumSpeed);
+        Motion acceleration = desiredVelocity.subtract(velocity).limit(follow.maxAcceleration());
+        Motion nextVelocity = velocity.add(acceleration).limit(maximumSpeed);
+        return new FollowResult(new CameraPoint(previous.x()+nextVelocity.x(),
+                previous.y()+nextVelocity.y(), previous.z()+nextVelocity.z(),
+                previous.yaw(), previous.pitch(), target.world()), nextVelocity);
     }
 
     private static CameraPoint constrainDistance(CameraPoint camera, CameraPoint target,
@@ -364,4 +375,27 @@ public final class CameraDirector {
     private record Basis(double forwardX, double forwardZ, double rightX, double rightZ) {}
     private record SelectedShot(CameraDefinition.Beat beat, CameraDefinition.Shot shot) {}
     private record FramingResult(CameraPoint camera, double distance) {}
+    private record FollowResult(CameraPoint point, Motion velocity) {}
+    private record Motion(double x, double y, double z) {
+        private static final Motion ZERO = new Motion(0, 0, 0);
+        private static Motion between(CameraPoint from, CameraPoint to) {
+            return new Motion(to.x()-from.x(), to.y()-from.y(), to.z()-from.z());
+        }
+        private Motion add(Motion other) {
+            return new Motion(x+other.x, y+other.y, z+other.z);
+        }
+        private Motion subtract(Motion other) {
+            return new Motion(x-other.x, y-other.y, z-other.z);
+        }
+        private Motion scale(double amount) {
+            return new Motion(x*amount, y*amount, z*amount);
+        }
+        private double length() {
+            return Math.sqrt(x*x+y*y+z*z);
+        }
+        private Motion limit(double maximum) {
+            double size = length();
+            return size <= maximum || size < 1e-12 ? this : scale(maximum/size);
+        }
+    }
 }

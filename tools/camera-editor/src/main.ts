@@ -72,6 +72,7 @@ document.querySelector<HTMLElement>("#app")!.innerHTML = `
           <label>Smoothing<input id="smoothing" type="number" min=".01" max="1" step=".01" /></label>
           <label>Dead zone<input id="deadZone" type="number" min="0" step=".01" /></label>
           <label>Max speed<input id="maxSpeed" type="number" min=".01" step=".05" /></label>
+          <label>Max acceleration<input id="maxAcceleration" type="number" min=".001" step=".01" /></label>
         </div>
         <h3>Relative keyframes</h3><div id="keyframes" class="keyframes"></div>
       </div>
@@ -231,6 +232,7 @@ function renderInspector() {
   q<HTMLInputElement>("#smoothing").value = String(shot.follow.smoothing);
   q<HTMLInputElement>("#deadZone").value = String(shot.follow["dead-zone"]);
   q<HTMLInputElement>("#maxSpeed").value = String(shot.follow["max-speed"]);
+  q<HTMLInputElement>("#maxAcceleration").value = String(shot.follow["max-acceleration"]);
   renderKeyframes();
 }
 
@@ -401,7 +403,8 @@ function bindControls() {
     ["lag", (shot, value) => shot.follow["lag-ticks"] = Number(value)],
     ["smoothing", (shot, value) => shot.follow.smoothing = Number(value)],
     ["deadZone", (shot, value) => shot.follow["dead-zone"] = Number(value)],
-    ["maxSpeed", (shot, value) => shot.follow["max-speed"] = Number(value)]
+    ["maxSpeed", (shot, value) => shot.follow["max-speed"] = Number(value)],
+    ["maxAcceleration", (shot, value) => shot.follow["max-acceleration"] = Number(value)]
   ];
   simpleBindings.forEach(([id, setter]) => q<HTMLInputElement | HTMLSelectElement>(`#${id}`).onchange =
     event => mutate(() => setter(definition.shots[selectedShotId], (event.target as HTMLInputElement).value)));

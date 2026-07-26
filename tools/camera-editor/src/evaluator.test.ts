@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateShot } from "./evaluator";
-import type { ReplayPreview, Shot } from "./types";
+import type { ReplayPreview, ReplaySample, Shot } from "./types";
 
 const replay: ReplayPreview = {
   schemaVersion: 1,
@@ -22,7 +22,7 @@ function shot(positionSampling: "LIVE" | "SHOT_START"): Shot {
     position: { anchor: "FIGHT_MIDPOINT", sampling: positionSampling, role: "PRIMARY" },
     "look-at": { anchor: "SUBJECT", sampling: "LIVE", role: "DEFENDER" },
     "axis-sampling": "SHOT_START",
-    follow: { "lag-ticks": 0, smoothing: 1, "dead-zone": 0, "max-speed": 100 },
+    follow: { "lag-ticks": 0, smoothing: 1, "dead-zone": 0, "max-speed": 100, "max-acceleration": 100 },
     keyframes: [
       { time: 0, position: { forward: -5, right: 2, up: 2 }, look: { forward: 0, right: 0, up: 1 } },
       { time: 1, position: { forward: -5, right: 2, up: 2 }, look: { forward: 0, right: 0, up: 1 } }
@@ -81,6 +81,32 @@ describe("procedural camera evaluator", () => {
       ) + 1.05;
       const required = subjectRadius / Math.sin(55 * Math.PI / 360) * 1.12;
       expect(cameraDistance).toBeGreaterThanOrEqual(required - .0001);
+    }
+  });
+
+  it("limits acceleration when a live target changes speed abruptly", () => {
+    const abrupt: ReplayPreview = structuredClone(replay);
+    abrupt.durationTicks = 8;
+    abrupt.selection.endTick = 8;
+    abrupt.players[0].samples = Array.from({ length: 8 }, (_, tick) =>
+      [tick, tick < 3 ? 0 : 20, 64, 0, 0, 0]);
+    abrupt.players[1].samples = abrupt.players[0].samples.map(value => [...value] as ReplaySample);
+    const rig = shot("LIVE");
+    rig.position.anchor = "SUBJECT";
+    rig["look-at"].anchor = "SUBJECT";
+    rig.follow["max-speed"] = 10;
+    rig.follow["max-acceleration"] = .05;
+
+    const result = evaluateShot("acceleration", "EXCHANGE", rig, abrupt);
+    const velocities = result.samples.slice(1).map((value, index) => ({
+      x: value.x-result.samples[index].x,
+      y: value.y-result.samples[index].y,
+      z: value.z-result.samples[index].z
+    }));
+    for (let index = 1; index < velocities.length; index++) {
+      const before = velocities[index-1], after = velocities[index];
+      expect(Math.hypot(after.x-before.x, after.y-before.y, after.z-before.z))
+        .toBeLessThanOrEqual(.050001);
     }
   });
 });

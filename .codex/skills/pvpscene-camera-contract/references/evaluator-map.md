@@ -34,16 +34,18 @@ Use this order for every tick:
 1. Resolve position, look-at, and axis sample ticks.
 2. Resolve anchors and fight basis.
 3. Apply anchor offsets and interpolated keyframes.
-4. Filter camera position.
-5. Filter look-at position.
-6. Apply minimum/maximum subject distance.
-7. Apply two-subject group framing.
+4. Filter look-at position using its shot-local velocity.
+5. Apply minimum/maximum subject distance to the desired camera position.
+6. Apply two-subject framing to the desired camera position.
+7. Filter camera position toward that final target using shot-local velocity and acceleration.
 8. Derive yaw and pitch.
 9. Limit yaw change.
 10. Apply Java-only Bukkit collision correction.
 
-The previous camera position, previous look-at, previous yaw, and held group-framing distance are
-shot-local state. Reset all of them at a cut.
+The previous camera position, camera velocity, previous look-at, look-at velocity, previous yaw,
+and held group-framing distance are shot-local state. Reset all of them at a cut. `max-speed`
+limits velocity and `max-acceleration` limits the per-tick velocity-vector change. Framing must
+produce a target for this filter; it must not overwrite the filtered position afterward.
 
 ## Shared constants
 

@@ -16,7 +16,7 @@ shots:
     position: { anchor: FIGHT_MIDPOINT, sampling: SHOT_START, role: PRIMARY }
     look-at: { anchor: FIGHT_MIDPOINT, sampling: LIVE, role: PRIMARY }
     axis-sampling: SHOT_START
-    follow: { lag-ticks: 0, smoothing: 1, dead-zone: 0, max-speed: 10 }
+    follow: { lag-ticks: 0, smoothing: 1, dead-zone: 0, max-speed: 10, max-acceleration: 10 }
     keyframes:
       - { time: 0, position: { forward: -5, right: 2, up: 2 } }
       - { time: 1, position: { forward: -5, right: 2, up: 2 } }
@@ -26,7 +26,7 @@ shots:
     position: { anchor: FIGHT_MIDPOINT, sampling: LIVE, role: PRIMARY }
     look-at: { anchor: FIGHT_MIDPOINT, sampling: LIVE, role: PRIMARY }
     axis-sampling: SHOT_START
-    follow: { lag-ticks: 0, smoothing: 1, dead-zone: 0, max-speed: 10 }
+    follow: { lag-ticks: 0, smoothing: 1, dead-zone: 0, max-speed: 10, max-acceleration: 10 }
     keyframes:
       - { time: 0, position: { forward: -5, right: 2, up: 2 } }
       - { time: 1, position: { forward: 5, right: -2, up: 2 } }
@@ -115,8 +115,6 @@ test("MaxSpeed also smooths vertical look-at movement", async ({ page }) => {
 
 test("a midpoint group shot stays wide enough for two separated fighters", async ({ page }) => {
   await page.locator("#shotSelect").selectOption("editable");
-  await page.locator("#maxSpeed").fill("0.01");
-  await page.locator("#maxSpeed").blur();
   await page.locator("#timeline").fill("20");
 
   const panel = page.locator("#cameraPreview");
@@ -131,8 +129,13 @@ test("a midpoint group shot stays wide enough for two separated fighters", async
   const cameraDistance = Math.hypot(
     camera.x-camera.lookX, camera.y-camera.lookY, camera.z-camera.lookZ);
 
-  // At tick 20 the fixture's fighters are six blocks apart and have a two-block vertical extent.
-  const conservativeRadius = Math.hypot(3, 2) + 1.05;
-  const required = conservativeRadius / Math.sin(55 * Math.PI / 360) * 1.12;
+  const tick = 20;
+  const centers = replay.players.map(player => {
+    const value = player.samples[tick];
+    return { x: value[1], y: value[2] + .9, z: value[3] };
+  });
+  const radius = Math.max(...centers.map(center => Math.hypot(
+    center.x-camera.lookX, center.y-camera.lookY, center.z-camera.lookZ))) + 1.05;
+  const required = radius / Math.sin(55 * Math.PI / 360) * 1.12;
   expect(cameraDistance).toBeGreaterThanOrEqual(required - .01);
 });

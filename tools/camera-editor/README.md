@@ -32,7 +32,8 @@ PVPSCENE_DEV_CAMERA_TARGET=run/plugins/PvPScene/camera-shots.yml npm run dev
 - `position` と `look-at` は独立したアンカーとサンプリング方式を持ちます。
 - `LIVE` は毎tick追従、`SHOT_START` はカット開始時の値を固定、`BEAT` は最大インパクト時の値を固定します。
 - `WORLD`、`SUBJECT`、`FIGHT_MIDPOINT`、`EVENT_POSITION` をアンカーに使用できます。
-- `lag-ticks`、`smoothing`、`dead-zone`、`max-speed` で追従レスポンスを調整します。
+- `lag-ticks`、`smoothing`、`dead-zone`、`max-speed`、`max-acceleration` で追従レスポンスを調整します。
+- `max-acceleration` はtick間の速度変化を制限します。低いほど滑らかですが、移動対象への追従は遅くなります。
 - Shot rigを選ぶと `SELECTED SHOT` モードへ切り替わり、右インスペクターの変更をそのショット単体で即時確認できます。
 - 完成したカット構成を確認するときは、Preview modeを `FULL SEQUENCE` に戻します。
 - Webプレビューにはプレイヤー軌跡とイベントを再現します。Minecraft地形と最終衝突補正は実再生で確認します。

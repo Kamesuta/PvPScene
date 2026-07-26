@@ -30,6 +30,7 @@ shots:
       smoothing: 0.16
       dead-zone: 0.03
       max-speed: 0.65
+      max-acceleration: 0.06
     keyframes:
       - time: 0
         position:
@@ -77,6 +78,7 @@ shots:
       smoothing: 0.24
       dead-zone: 0.04
       max-speed: 0.8
+      max-acceleration: 0.08
     keyframes:
       - time: 0
         position:
@@ -123,6 +125,7 @@ shots:
       smoothing: 0.93
       dead-zone: 0.05
       max-speed: 0.01
+      max-acceleration: 0.003
     keyframes:
       - time: 0
         position:
@@ -171,6 +174,7 @@ shots:
       smoothing: 0.12
       dead-zone: 0.08
       max-speed: 0.65
+      max-acceleration: 0.06
     keyframes:
       - time: 0
         position:
@@ -217,6 +221,7 @@ shots:
       smoothing: 0.3
       dead-zone: 0.02
       max-speed: 0.9
+      max-acceleration: 0.12
     keyframes:
       - time: 0
         position:
@@ -263,6 +268,7 @@ shots:
       smoothing: 0.14
       dead-zone: 0.04
       max-speed: 0.55
+      max-acceleration: 0.05
     keyframes:
       - time: 0
         position:
@@ -313,6 +319,7 @@ shots:
       smoothing: 0.18
       dead-zone: 0.05
       max-speed: 0.8
+      max-acceleration: 0.08
     keyframes:
       - time: 0
         position:

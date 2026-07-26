@@ -54,6 +54,26 @@ class CameraDirectorTest {
         assertNotEquals(start.yaw(), end.yaw(), "LIVE look-at tracks the moving fight");
     }
 
+    @Test void accelerationIsLimitedInsideEveryShot() {
+        CameraDefinition definition = new CameraDefinitionLoader()
+                .load(new File("src/main/resources/camera-shots.yml"));
+        CameraPlan plan = new CameraDirector(definition)
+                .compose("acceleration", analysis(samples("a", 0), samples("b", 7)));
+        for (CameraShot shot : plan.shots()) {
+            double maximum = definition.shots().get(shot.id()).follow().maxAcceleration();
+            List<CameraPoint> points = shot.points();
+            for (int tick = 2; tick < points.size(); tick++) {
+                CameraPoint a = points.get(tick-2), b = points.get(tick-1), c = points.get(tick);
+                double acceleration = Math.sqrt(
+                        Math.pow((c.x()-b.x())-(b.x()-a.x()), 2)
+                        + Math.pow((c.y()-b.y())-(b.y()-a.y()), 2)
+                        + Math.pow((c.z()-b.z())-(b.z()-a.z()), 2));
+                assertTrue(acceleration <= maximum + 1e-8,
+                        shot.id() + " tick " + tick + " acceleration " + acceleration);
+            }
+        }
+    }
+
     private static CameraDirector director() {
         return new CameraDirector(new CameraDefinitionLoader()
                 .load(new File("src/main/resources/camera-shots.yml")));

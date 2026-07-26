@@ -73,6 +73,8 @@ export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayP
   const samples: CameraSample[] = [];
   let previous: Point | undefined;
   let previousLookAt: Point | undefined;
+  let cameraVelocity: Point = { x: 0, y: 0, z: 0 };
+  let lookVelocity: Point = { x: 0, y: 0, z: 0 };
   let previousFramingDistance: number | undefined;
   let previousYaw: number | undefined;
   const side = sideFor(replay);
@@ -90,12 +92,15 @@ export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayP
       interpolateFrames(shot, progress, "position")));
     const rawLookAt = offset(lookAnchor, basis, add(shot["look-at"].offset ?? ZERO,
       interpolateFrames(shot, progress, "look")));
-    const followed = follow(previous, position, shot, constraints);
-    const lookAt = follow(previousLookAt, rawLookAt, shot, constraints);
-    const distanceConstrained = constrainDistance(followed, lookAt, constraints);
-    const framing = frameGroupShot(distanceConstrained, lookAt, shot, replay, tick, previousFramingDistance);
-    const filtered = framing.camera;
+    const lookFollow = follow(previousLookAt, lookVelocity, rawLookAt, shot, constraints);
+    const lookAt = lookFollow.point;
+    const distanceTarget = constrainDistance(position, lookAt, constraints);
+    const framing = frameGroupShot(distanceTarget, lookAt, shot, replay, tick, previousFramingDistance);
+    const positionFollow = follow(previous, cameraVelocity, framing.camera, shot, constraints);
+    const filtered = positionFollow.point;
     previousFramingDistance = framing.distance;
+    cameraVelocity = positionFollow.velocity;
+    lookVelocity = lookFollow.velocity;
     previous = filtered;
     previousLookAt = lookAt;
     const dx = lookAt.x - filtered.x, dy = lookAt.y - filtered.y, dz = lookAt.z - filtered.z;
@@ -184,14 +189,19 @@ function interpolateFrames(shot: Shot, progress: number, field: "position" | "lo
   return lerp((before[field] ?? ZERO) as Vec3, (after[field] ?? ZERO) as Vec3, t);
 }
 
-function follow(previous: Point | undefined, target: Point, shot: Shot,
-                constraints: Record<string, number | boolean>): Point {
-  if (!previous) return target;
-  const delta = sub(target, previous), distance = length(delta);
-  if (distance <= shot.follow["dead-zone"]) return previous;
+function follow(previous: Point | undefined, velocity: Point, target: Point, shot: Shot,
+                constraints: Record<string, number | boolean>): { point: Point; velocity: Point } {
+  if (!previous) return { point: target, velocity: { x: 0, y: 0, z: 0 } };
+  const error = sub(target, previous);
   const globalMaximum = numericConstraint(constraints, "maximum-move-per-tick", Number.POSITIVE_INFINITY);
-  const step = Math.min(shot.follow["max-speed"], globalMaximum, distance * shot.follow.smoothing);
-  return addPoint(previous, scale(delta, step / (distance || 1)));
+  const maximumSpeed = Math.min(shot.follow["max-speed"], globalMaximum);
+  const desiredVelocity = length(error) <= shot.follow["dead-zone"]
+    ? { x: 0, y: 0, z: 0 }
+    : limit(scale(error, shot.follow.smoothing), maximumSpeed);
+  const maximumAcceleration = shot.follow["max-acceleration"] ?? shot.follow["max-speed"];
+  const acceleration = limit(sub(desiredVelocity, velocity), maximumAcceleration);
+  const nextVelocity = limit(addPoint(velocity, acceleration), maximumSpeed);
+  return { point: addPoint(previous, nextVelocity), velocity: nextVelocity };
 }
 
 function constrainDistance(camera: Point, target: Point,
@@ -260,3 +270,7 @@ function sub(a: Point, b: Point): Point { return { x: a.x-b.x, y: a.y-b.y, z: a.
 function addPoint(a: Point, b: Point): Point { return { x: a.x+b.x, y: a.y+b.y, z: a.z+b.z }; }
 function scale(a: Point, value: number): Point { return { x: a.x*value, y: a.y*value, z: a.z*value }; }
 function length(value: Point) { return Math.hypot(value.x, value.y, value.z); }
+function limit(value: Point, maximum: number): Point {
+  const size = length(value);
+  return size <= maximum || size < 1e-12 ? value : scale(value, maximum/size);
+}

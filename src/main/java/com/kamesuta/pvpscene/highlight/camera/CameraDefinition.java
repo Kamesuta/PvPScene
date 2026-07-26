@@ -78,7 +78,8 @@ public record CameraDefinition(
         }
     }
 
-    public record Follow(int lagTicks, double smoothing, double deadZone, double maxSpeed) {
+    public record Follow(int lagTicks, double smoothing, double deadZone,
+                         double maxSpeed, double maxAcceleration) {
         public Follow {
             if (lagTicks < 0) throw new IllegalArgumentException("lag-ticks must be >= 0");
             if (!Double.isFinite(smoothing) || smoothing <= 0 || smoothing > 1) {
@@ -86,6 +87,7 @@ public record CameraDefinition(
             }
             if (!Double.isFinite(deadZone) || deadZone < 0) throw new IllegalArgumentException("dead-zone must be >= 0");
             finitePositive(maxSpeed, "max-speed");
+            finitePositive(maxAcceleration, "max-acceleration");
         }
     }
 
@@ -142,7 +144,7 @@ public record CameraDefinition(
             Objects.requireNonNull(position, "position");
             Objects.requireNonNull(lookAt, "look-at");
             axisSampling = axisSampling == null ? AxisSampling.SHOT_START : axisSampling;
-            follow = follow == null ? new Follow(0, 1, 0, 100) : follow;
+            follow = follow == null ? new Follow(0, 1, 0, 100, 100) : follow;
             keyframes = keyframes.stream().sorted(java.util.Comparator.comparingDouble(Keyframe::time)).toList();
             if (keyframes.size() < 2 || keyframes.get(0).time() != 0 || keyframes.get(keyframes.size()-1).time() != 1) {
                 throw new IllegalArgumentException("shot needs keyframes at time 0 and 1: " + id);

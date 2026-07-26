@@ -38,9 +38,10 @@ public final class CameraDefinitionLoader {
             CameraDefinition.AnchorSpec lookAt = anchor(required(s, "look-at"));
             ConfigurationSection f = s.getConfigurationSection("follow");
             CameraDefinition.Follow follow = f == null
-                    ? new CameraDefinition.Follow(0, 1, 0, 100)
+                    ? new CameraDefinition.Follow(0, 1, 0, 100, 100)
                     : new CameraDefinition.Follow(f.getInt("lag-ticks", 0), f.getDouble("smoothing", 1),
-                            f.getDouble("dead-zone", 0), f.getDouble("max-speed", 100));
+                            f.getDouble("dead-zone", 0), f.getDouble("max-speed", 100),
+                            f.getDouble("max-acceleration", f.getDouble("max-speed", 100)));
             List<CameraDefinition.Keyframe> keyframes = new ArrayList<>();
             for (Map<?, ?> raw : s.getMapList("keyframes")) {
                 keyframes.add(new CameraDefinition.Keyframe(number(raw, "time"),

@@ -19,4 +19,6 @@ tmp/
 # Camera editor development data
 tools/camera-editor/node_modules/
 tools/camera-editor/dist/
+tools/camera-editor/test-results/
+tools/camera-editor/playwright-report/
 tools/camera-editor/.data/

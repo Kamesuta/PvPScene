@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run src",
+    "test:e2e": "playwright test",
     "import-replay": "node scripts/import-replay.mjs"
   },
   "dependencies": {
@@ -14,6 +15,7 @@
     "three": "^0.178.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.15.32",
     "@types/three": "^0.178.1",

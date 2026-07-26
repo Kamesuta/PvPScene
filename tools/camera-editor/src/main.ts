@@ -20,7 +20,12 @@ document.querySelector<HTMLElement>("#app")!.innerHTML = `
         <div><span>SCENE</span><strong id="sceneType">—</strong></div>
         <div><span>FOCUS</span><strong id="focusTick">—</strong></div>
       </div>
+      <label>Preview mode<select id="previewMode">
+        <option value="sequence">FULL SEQUENCE</option>
+        <option value="shot">SELECTED SHOT</option>
+      </select></label>
       <label>Shot rig<select id="shotSelect"></select></label>
+      <p id="previewHint" class="previewHint">Playing the generated sequence.</p>
       <div id="shotList" class="shotList"></div>
       <h2>Event beats</h2><div id="events" class="events"></div>
     </aside>
@@ -89,6 +94,7 @@ let diskRevision = "";
 let replay: ReplayPreview;
 let evaluated: EvaluatedShot[] = [];
 let selectedShotId = "";
+let previewMode: "sequence" | "shot" = "sequence";
 let currentTick = 0;
 let playing = false;
 let dirty = false;
@@ -193,7 +199,10 @@ function buildReplayScene() {
 
 function recalculate() {
   if (!definition || !replay) return;
-  evaluated = evaluateSequence(definition, replay);
+  evaluated = previewMode === "shot"
+    ? [evaluateShot(selectedShotId, definition.shots[selectedShotId].beats[0] ?? "EXCHANGE",
+        definition.shots[selectedShotId], replay)]
+    : evaluateSequence(definition, replay);
   renderShotList(); renderCutTimeline(); renderKeyframes(); updateFrame();
 }
 
@@ -291,17 +300,37 @@ function updateFrame() {
     lookGeometry.setFromPoints([local(sample), local(sample.lookAt)]);
     q("#cameraReadout").textContent = `${shot.id} · ${sample.x.toFixed(1)}, ${sample.y.toFixed(1)}, ${sample.z.toFixed(1)}`;
     q("#previewShot").textContent = `${shot.beat} / ${shot.id}`;
+    const previewPanel = q("#cameraPreview");
+    previewPanel.dataset.shot = shot.id;
+    previewPanel.dataset.x = String(sample.x);
+    previewPanel.dataset.y = String(sample.y);
+    previewPanel.dataset.z = String(sample.z);
+    previewPanel.dataset.lookX = String(sample.lookAt.x);
+    previewPanel.dataset.lookY = String(sample.lookAt.y);
+    previewPanel.dataset.lookZ = String(sample.lookAt.z);
+    previewPanel.dataset.pitch = String(sample.pitch);
   }
   q("#timecode").textContent = formatTime(currentTick - replay.selection.startTick);
   q<HTMLInputElement>("#timeline").value = String(currentTick);
   renderCutTimeline();
 }
 
-function selectShot(id: string) {
+function selectShot(id: string, solo = true) {
   selectedShotId = id; q<HTMLSelectElement>("#shotSelect").value = id;
+  if (solo) setPreviewMode("shot");
   const range = evaluated.find(value => value.id === id);
   if (range) setTick(range.startTick);
   renderInspector(); renderShotList();
+}
+
+function setPreviewMode(mode: "sequence" | "shot") {
+  previewMode = mode;
+  q<HTMLSelectElement>("#previewMode").value = mode;
+  q("#previewHint").textContent = mode === "shot"
+    ? `Solo preview: ${selectedShotId}. Inspector changes are shown immediately.`
+    : "Playing the generated sequence.";
+  currentTick = replay.selection.startTick;
+  recalculate();
 }
 
 function mutate(change: () => void) {
@@ -346,6 +375,8 @@ async function save() {
 function bindControls() {
   q<HTMLSelectElement>("#replaySelect").onchange = event => loadReplay((event.target as HTMLSelectElement).value);
   q<HTMLSelectElement>("#shotSelect").onchange = event => selectShot((event.target as HTMLSelectElement).value);
+  q<HTMLSelectElement>("#previewMode").onchange = event =>
+    setPreviewMode((event.target as HTMLSelectElement).value as "sequence" | "shot");
   q("#play").onclick = () => { playing = !playing; q("#play").textContent = playing ? "Ⅱ" : "▶"; };
   q<HTMLInputElement>("#timeline").oninput = event => setTick(Number((event.target as HTMLInputElement).value));
   q("#save").onclick = save;

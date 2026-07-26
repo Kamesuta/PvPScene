@@ -54,9 +54,15 @@ public final class HighlightReplayComposer {
         add(out, 0, new ActionData(0, ActionType.CUSTOM, cameraName, new ChatData(CAMERA_MARKER + ":" + cameraName)));
         for (int tick=0; tick<duration; tick++) {
             CameraPoint p=camera.pointAt(tick);
-            add(out,tick,new ActionData(tick,ActionType.PACKET,cameraName,new MovingData(p.x(),p.y(),p.z(),p.yaw(),p.pitch())));
+            add(out,tick,new ActionData(tick,ActionType.PACKET,cameraName,cameraMove(p)));
         }
         return out;
+    }
+
+    static MovingData cameraMove(CameraPoint point) {
+        // AdvancedReplay's constructor order is pitch, then yaw.  CameraPoint deliberately
+        // follows Bukkit's yaw, then pitch convention, so keep the conversion explicit.
+        return new MovingData(point.x(), point.y(), point.z(), point.pitch(), point.yaw());
     }
 
     private static String cameraName(ReplayData source) {

@@ -1,0 +1,24 @@
+{
+  "name": "pvpscene-camera-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "import-replay": "node scripts/import-replay.mjs"
+  },
+  "dependencies": {
+    "js-yaml": "^4.1.0",
+    "three": "^0.178.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.15.32",
+    "@types/three": "^0.178.1",
+    "typescript": "^5.8.3",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.4"
+  }
+}

@@ -16,7 +16,9 @@ class HighlightReplayComposerTest {
   source.getActions().put(10,new ArrayList<>(List.of(new ActionData(10,ActionType.PACKET,"p",new MovingData(1,64,1,0,0)))));
   source.getActions().put(100,new ArrayList<>(List.of(new ActionData(100,ActionType.PACKET,"p",new MovingData(2,64,2,0,0)))));
   int original=source.getActions().size();
-  CameraPlan plan=new CameraDirector().compose("r",100,200,Map.of("p",List.of(new CameraPoint(0,70,0,0,0,"world"))));
+  List<CameraPoint> cameraPoints=new ArrayList<>();
+  for(int i=0;i<200;i++)cameraPoints.add(new CameraPoint(0,70,0,0,0,"world"));
+  CameraPlan plan=new CameraPlan(200,List.of(new CameraShot("test",CameraDefinition.Beat.ESTABLISH,0,200,cameraPoints)));
   ReplayData out=new HighlightReplayComposer().compose(source,100,300,plan);
   assertEquals(200,out.getDuration()); assertEquals(original,source.getActions().size());
   List<ActionData> zero=out.getActions().get(0); assertEquals(ActionType.SPAWN,zero.get(0).getType());

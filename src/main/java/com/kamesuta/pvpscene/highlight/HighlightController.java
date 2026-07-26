@@ -13,6 +13,8 @@ import com.kamesuta.pvpscene.highlight.analysis.HighlightSelection;
 import com.kamesuta.pvpscene.highlight.analysis.ReplayAnalysis;
 import com.kamesuta.pvpscene.highlight.analysis.ReplayAnalyzer;
 import com.kamesuta.pvpscene.highlight.camera.CameraDirector;
+import com.kamesuta.pvpscene.highlight.camera.BukkitCameraCollisionResolver;
+import com.kamesuta.pvpscene.highlight.camera.CameraDefinition;
 import com.kamesuta.pvpscene.highlight.camera.CameraPlan;
 import com.kamesuta.pvpscene.highlight.replay.HighlightReplayComposer;
 import com.kamesuta.pvpscene.replay.ReplayService;
@@ -33,8 +35,8 @@ public final class HighlightController {
     private volatile PvPSceneConfig config;
 
     public HighlightController(JavaPlugin plugin, Logger logger, ReplayService replayService,
-                               PvPSceneConfig config) {
-        this(plugin, logger, replayService, config, new ReplayAnalyzer(), new CameraDirector(),
+                               PvPSceneConfig config, CameraDefinition cameraDefinition) {
+        this(plugin, logger, replayService, config, new ReplayAnalyzer(), new CameraDirector(cameraDefinition),
                 new HighlightReplayComposer());
     }
 
@@ -51,6 +53,10 @@ public final class HighlightController {
 
     public void setConfig(PvPSceneConfig config) {
         this.config = config;
+    }
+
+    public void setCameraDefinition(CameraDefinition definition) {
+        this.director.setDefinition(definition);
     }
 
     public CommandResult create(CommandSender sender, String replayId, boolean force) {
@@ -90,14 +96,31 @@ public final class HighlightController {
                 fail(sender, outputId, selection.status().name(), null);
                 return;
             }
-            CameraPlan camera = director.compose(source.getId(), selection, analysis.playerTracks(),
-                    currentConfig.highlightMinimumShots(), currentConfig.highlightMaximumShots());
+            Runnable compose = () -> complete(sender, source, outputId, analysis, currentConfig);
+            if (currentConfig.cameraCollisionEnabled() && !Bukkit.isPrimaryThread()) {
+                Bukkit.getScheduler().runTask(plugin, compose);
+            } else {
+                compose.run();
+            }
+        } catch (Throwable error) {
+            fail(sender, outputId, "変換失敗", error);
+        }
+    }
+
+    private void complete(CommandSender sender, Replay source, String outputId, ReplayAnalysis analysis,
+                          PvPSceneConfig currentConfig) {
+        try {
+            HighlightSelection selection = analysis.selection();
+            CameraPlan camera = director.compose(source.getId(), analysis,
+                    currentConfig.cameraCollisionEnabled()
+                            ? new BukkitCameraCollisionResolver()
+                            : com.kamesuta.pvpscene.highlight.camera.CameraCollisionResolver.NONE);
             Replay output = composer.compose(outputId, source, selection.startTick(), selection.endTick(), camera);
             ReplaySaver.save(output);
-            String shots = String.join(",", camera.shots().stream().map(shot -> shot.type().name()).toList());
+            String shots = String.join(",", camera.shots().stream().map(shot -> shot.id()).toList());
             logger.info("Highlight completed: input=" + source.getId() + " output=" + outputId
                     + " range=" + selection.startTick() + ".." + selection.endTick() + " score=" + selection.score()
-                    + " shots=" + shots + " collisionFallbacks=0");
+                    + " shots=" + shots + " collisionAdjustments=" + camera.collisionAdjustments());
             notify(sender, "§aハイライトを保存しました: " + outputId + " (" + selection.startTick() + ".." + selection.endTick() + ")");
         } catch (Throwable error) {
             fail(sender, outputId, "変換失敗", error);

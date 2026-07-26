@@ -1,19 +1,411 @@
-# PvPScene cinematic camera presets. The Java defaults are used when this resource is unavailable.
-version: 1
-safe_defaults:
-  minimum_distance: 3.0
-  maximum_distance: 18.0
-  collision_clearance: 0.4
+schema-version: 2
+constraints:
+  minimum-subject-distance: 3
+  maximum-subject-distance: 18
+  collision-clearance: 0.4
+  maximum-move-per-tick: 1.5
+  maximum-yaw-per-tick: 18
+  lock-side: true
 shots:
-  - id: wide
-    beats: [APPROACH, FINISH]
-  - id: over_shoulder
-    beats: [EXCHANGE, COMBO]
-  - id: side_track
-    beats: [EXCHANGE]
-  - id: ranged
-    beats: [RANGED]
-  - id: low_push_in
-    beats: [IMPACT]
-  - id: arc_overhead
-    beats: [KNOCKBACK, FINISH]
+  establishing-wide:
+    beats:
+      - ESTABLISH
+      - APPROACH
+    preferred-ticks: 38
+    position:
+      anchor: FIGHT_MIDPOINT
+      sampling: SHOT_START
+      role: PRIMARY
+    look-at:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: 0
+        right: 0
+        up: 1.1
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 0
+      smoothing: 0.16
+      dead-zone: 0.03
+      max-speed: 0.65
+    keyframes:
+      - time: 0
+        position:
+          forward: -10.5
+          right: 4
+          up: 5.8
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: -9
+          right: 3.2
+          up: 5
+        look:
+          forward: 0
+          right: 0
+          up: 0
+    fallback: overhead-safe
+  shoulder-follow:
+    beats:
+      - APPROACH
+      - EXCHANGE
+    preferred-ticks: 44
+    position:
+      anchor: SUBJECT
+      sampling: LIVE
+      role: ATTACKER
+      offset:
+        forward: -2.8
+        right: 1.25
+        up: 1.9
+    look-at:
+      anchor: SUBJECT
+      sampling: LIVE
+      role: DEFENDER
+      offset:
+        forward: 0
+        right: 0
+        up: 1.1
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 2
+      smoothing: 0.24
+      dead-zone: 0.04
+      max-speed: 0.8
+    keyframes:
+      - time: 0
+        position:
+          forward: 0
+          right: 0.3
+          up: 0.1
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: 0.5
+          right: -0.25
+          up: 0
+        look:
+          forward: 0
+          right: 0
+          up: 0
+    fallback: establishing-wide
+  side-track:
+    beats:
+      - EXCHANGE
+    preferred-ticks: 46
+    position:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: -0.5
+        right: 7.5
+        up: 3
+    look-at:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: 0
+        right: 0
+        up: 1
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 1
+      smoothing: 0.93
+      dead-zone: 0.05
+      max-speed: 0.01
+    keyframes:
+      - time: 0
+        position:
+          forward: -1.2
+          right: 0.8
+          up: 0.2
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: 1.2
+          right: -0.8
+          up: -0.1
+        look:
+          forward: 0
+          right: 0
+          up: 0
+    fallback: overhead-safe
+  ranged-line:
+    beats:
+      - ESTABLISH
+      - APPROACH
+      - EXCHANGE
+    preferred-ticks: 52
+    position:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: -12.5
+        right: 3.5
+        up: 6.5
+    look-at:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: 0
+        right: 0
+        up: 1
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 3
+      smoothing: 0.12
+      dead-zone: 0.08
+      max-speed: 0.65
+    keyframes:
+      - time: 0
+        position:
+          forward: -1
+          right: 0.8
+          up: 0.3
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: 1.5
+          right: -0.5
+          up: -0.2
+        look:
+          forward: 0
+          right: 0
+          up: 0
+    fallback: overhead-safe
+  impact-low:
+    beats:
+      - IMPACT
+    preferred-ticks: 28
+    position:
+      anchor: EVENT_POSITION
+      sampling: BEAT
+      role: DEFENDER
+      offset:
+        forward: -5.2
+        right: 2
+        up: 0.75
+    look-at:
+      anchor: SUBJECT
+      sampling: LIVE
+      role: DEFENDER
+      offset:
+        forward: 0
+        right: 0
+        up: 1
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 0
+      smoothing: 0.3
+      dead-zone: 0.02
+      max-speed: 0.9
+    keyframes:
+      - time: 0
+        position:
+          forward: -1.2
+          right: 0.4
+          up: 0.15
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: 1
+          right: -0.35
+          up: -0.1
+        look:
+          forward: 0
+          right: 0
+          up: 0
+    fallback: overhead-safe
+  aftermath-fixed:
+    beats:
+      - AFTERMATH
+    preferred-ticks: 48
+    position:
+      anchor: FIGHT_MIDPOINT
+      sampling: SHOT_START
+      role: PRIMARY
+      offset:
+        forward: -7
+        right: 5
+        up: 5.5
+    look-at:
+      anchor: SUBJECT
+      sampling: LIVE
+      role: DEFENDER
+      offset:
+        forward: 0
+        right: 0
+        up: 1
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 3
+      smoothing: 0.14
+      dead-zone: 0.04
+      max-speed: 0.55
+    keyframes:
+      - time: 0
+        position:
+          forward: 0
+          right: 0
+          up: 0
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: 0
+          right: 0
+          up: 0
+        look:
+          forward: 0
+          right: 0
+          up: 0
+    fallback: overhead-safe
+  overhead-safe:
+    beats:
+      - ESTABLISH
+      - APPROACH
+      - EXCHANGE
+      - IMPACT
+      - AFTERMATH
+    preferred-ticks: 42
+    position:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: -5
+        right: 3
+        up: 10
+    look-at:
+      anchor: FIGHT_MIDPOINT
+      sampling: LIVE
+      role: PRIMARY
+      offset:
+        forward: 0
+        right: 0
+        up: 0.8
+    axis-sampling: SHOT_START
+    follow:
+      lag-ticks: 1
+      smoothing: 0.18
+      dead-zone: 0.05
+      max-speed: 0.8
+    keyframes:
+      - time: 0
+        position:
+          forward: 0
+          right: 0
+          up: 0
+        look:
+          forward: 0
+          right: 0
+          up: 0
+      - time: 1
+        position:
+          forward: 1
+          right: -0.8
+          up: 0
+        look:
+          forward: 0
+          right: 0
+          up: 0
+sequences:
+  MELEE:
+    - beat: ESTABLISH
+      candidates:
+        - shot: establishing-wide
+          weight: 3
+    - beat: EXCHANGE
+      candidates:
+        - shot: shoulder-follow
+          weight: 2
+        - shot: side-track
+          weight: 1
+    - beat: IMPACT
+      candidates:
+        - shot: impact-low
+          weight: 3
+    - beat: AFTERMATH
+      candidates:
+        - shot: aftermath-fixed
+          weight: 3
+  RANGED:
+    - beat: ESTABLISH
+      candidates:
+        - shot: ranged-line
+          weight: 3
+    - beat: APPROACH
+      candidates:
+        - shot: shoulder-follow
+          weight: 1
+        - shot: side-track
+          weight: 2
+    - beat: IMPACT
+      candidates:
+        - shot: impact-low
+          weight: 3
+    - beat: AFTERMATH
+      candidates:
+        - shot: establishing-wide
+          weight: 2
+  COMBO:
+    - beat: ESTABLISH
+      candidates:
+        - shot: establishing-wide
+          weight: 3
+    - beat: APPROACH
+      candidates:
+        - shot: shoulder-follow
+          weight: 3
+    - beat: EXCHANGE
+      candidates:
+        - shot: side-track
+          weight: 3
+    - beat: IMPACT
+      candidates:
+        - shot: impact-low
+          weight: 3
+    - beat: AFTERMATH
+      candidates:
+        - shot: aftermath-fixed
+          weight: 3
+  FINISHER:
+    - beat: ESTABLISH
+      candidates:
+        - shot: establishing-wide
+          weight: 3
+    - beat: EXCHANGE
+      candidates:
+        - shot: shoulder-follow
+          weight: 2
+    - beat: IMPACT
+      candidates:
+        - shot: impact-low
+          weight: 3
+    - beat: AFTERMATH
+      candidates:
+        - shot: overhead-safe
+          weight: 3

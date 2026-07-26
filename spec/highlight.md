@@ -31,7 +31,13 @@
 
 ## カメラ生成
 
-- 戦闘を `APPROACH / RANGED / EXCHANGE / COMBO / IMPACT / FINISH` に分類する。
+- 開発時のカメラ定義は `tools/camera-editor` で編集する。AdvancedReplayファイルを
+  `npm run import-replay -- <file>` でJSON化し、動くプレイヤー、イベント、カメラ軌道を
+  Web上で再生する。エディタは `0.0.0.0:4173` で待ち受ける。
+- `camera-shots.yml` schema v2では位置と注視点を独立したアンカーとして定義する。
+  `LIVE / SHOT_START / BEAT` により追従、定点、イベント位置固定を組み合わせる。
+- 戦闘全体を `MELEE / RANGED / COMBO / FINISHER` に分類し、選択区間内を
+  `ESTABLISH / APPROACH / EXCHANGE / IMPACT / AFTERMATH` のビートへ割り当てる。
 - 初期ショットライブラリ:
   - 2人を収めるワイド導入
   - 攻撃者の肩越し

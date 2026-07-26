@@ -1,83 +1,328 @@
 package com.kamesuta.pvpscene.highlight.camera;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import com.kamesuta.pvpscene.highlight.analysis.CombatEvent;
 import com.kamesuta.pvpscene.highlight.analysis.HighlightSelection;
 import com.kamesuta.pvpscene.highlight.analysis.PlayerTrack;
+import com.kamesuta.pvpscene.highlight.analysis.ReplayAnalysis;
 
-/** Deterministic, Bukkit-free camera composer. Tracks are indexed by highlight-relative tick. */
+/** Deterministic, data-driven camera composer. */
 public final class CameraDirector {
-    /** Adapter for the analyser output; samples are rebased to the selected highlight. */
-    public CameraPlan compose(String replayId, HighlightSelection selection, List<PlayerTrack> playerTracks) {
-        return compose(replayId, selection, playerTracks, 3, 5);
+    private volatile CameraDefinition definition;
+
+    public CameraDirector(CameraDefinition definition) {
+        this.definition = Objects.requireNonNull(definition);
     }
 
-    public CameraPlan compose(String replayId, HighlightSelection selection, List<PlayerTrack> playerTracks,
-                              int minimumShots, int maximumShots) {
-        if (selection == null || !selection.selected()) throw new IllegalArgumentException("selected highlight required");
-        Map<String, List<CameraPoint>> tracks = new LinkedHashMap<>();
-        for (PlayerTrack track : playerTracks == null ? List.<PlayerTrack>of() : playerTracks) {
-            List<CameraPoint> points = new ArrayList<>();
-            PlayerTrack.PositionSample first = track.samples().stream()
-                .filter(sample -> sample.tick() >= selection.startTick()).findFirst().orElse(null);
-            for (int tick = selection.startTick(); tick < selection.endTick(); tick++) {
-                final int sourceTick = tick;
-                PlayerTrack.PositionSample sample = track.samples().stream().filter(s -> s.tick() <= sourceTick)
-                        .reduce((left, right) -> right).orElse(first);
-                if (sample != null) points.add(new CameraPoint(sample.x(), sample.y(), sample.z(), sample.yaw(), sample.pitch(), "world"));
-            }
-            if (!points.isEmpty()) tracks.put(track.player(), points);
+    public void setDefinition(CameraDefinition definition) {
+        this.definition = Objects.requireNonNull(definition);
+    }
+
+    public CameraPlan compose(String replayId, ReplayAnalysis analysis) {
+        return compose(replayId, analysis, CameraCollisionResolver.NONE);
+    }
+
+    public CameraPlan compose(String replayId, ReplayAnalysis analysis, CameraCollisionResolver collision) {
+        if (analysis == null || !analysis.selection().selected()) {
+            throw new IllegalArgumentException("selected replay analysis required");
         }
-        return compose(replayId, selection.startTick(), selection.endTick() - selection.startTick(),
-                tracks, minimumShots, maximumShots);
-    }
-    public CameraPlan compose(String replayId, int startTick, int duration, Map<String, List<CameraPoint>> tracks) {
-        return compose(replayId, startTick, duration, tracks, 3, 5);
+        HighlightSelection selection = analysis.selection();
+        int duration = selection.endTick() - selection.startTick();
+        Map<String, List<CameraPoint>> tracks = rebase(selection, analysis.playerTracks());
+        List<CombatEvent> events = analysis.events().stream()
+                .filter(event -> event.tick() >= selection.startTick() && event.tick() < selection.endTick())
+                .map(event -> new CombatEvent(event.tick() - selection.startTick(), event.type(), event.subject(), event.magnitude()))
+                .toList();
+        int focusTick = Math.max(0, Math.min(duration - 1, selection.focusTick() - selection.startTick()));
+        return compose(replayId, selection.startTick(), duration, tracks, events, focusTick, collision);
     }
 
-    public CameraPlan compose(String replayId, int startTick, int duration,
-                              Map<String, List<CameraPoint>> tracks, int minimumShots, int maximumShots) {
+    CameraPlan compose(String replayId, int sourceStart, int duration, Map<String, List<CameraPoint>> tracks,
+                       List<CombatEvent> events, int focusTick, CameraCollisionResolver collision) {
         if (duration < 1) throw new IllegalArgumentException("duration");
-        if (minimumShots < 1 || maximumShots < minimumShots || maximumShots > duration) {
-            throw new IllegalArgumentException("shots must satisfy 1 <= minimum <= maximum <= duration");
-        }
-        List<List<CameraPoint>> usable = tracks == null ? List.of() : tracks.values().stream().filter(l -> l != null && !l.isEmpty()).toList();
+        CameraDefinition config = definition;
+        List<Map.Entry<String, List<CameraPoint>>> usable = tracks.entrySet().stream()
+                .filter(entry -> entry.getValue() != null && !entry.getValue().isEmpty())
+                .sorted(Map.Entry.comparingByKey()).toList();
         CameraPoint fallback = new CameraPoint(0, 80, 0, 0, 75, "world");
-        List<CameraPoint> a = usable.size() > 0 ? usable.get(0) : List.of(fallback);
-        List<CameraPoint> b = usable.size() > 1 ? usable.get(1) : a;
-        int count = Math.min(maximumShots, Math.max(minimumShots, duration / 55 + 2));
-        Random random = new Random(31L * startTick + (replayId == null ? 0 : replayId.hashCode()));
-        CameraShotType[] palette = {CameraShotType.WIDE, CameraShotType.OVER_SHOULDER, CameraShotType.SIDE_TRACK,
-                CameraShotType.RANGED, CameraShotType.LOW_PUSH_IN, CameraShotType.ARC_OVERHEAD};
+        SubjectContext subjects = subjects(usable, events, focusTick, fallback);
+        CameraDefinition.Scene scene = classify(subjects, events);
+        CameraDefinition.Sequence sequence = config.sequences().get(scene);
+        List<SelectedShot> selected = sequence.slots().stream()
+                .map(slot -> new SelectedShot(slot.beat(), select(slot.candidates(), config)))
+                .toList();
+        int[] boundaries = boundaries(duration, selected, focusTick);
         List<CameraShot> shots = new ArrayList<>();
-        int cursor = 0;
-        CameraShotType previous = null;
-        for (int i=0; i<count; i++) {
-            int end = i == count-1 ? duration : Math.max(cursor+1, Math.round(duration * (i+1f) / count));
-            CameraShotType type;
-            if (i == 0) type = CameraShotType.WIDE;
-            else {
-                do type = palette[random.nextInt(palette.length)]; while (type == previous);
+        int fixedSide = sideFor(subjects, focusTick);
+        for (int index = 0; index < selected.size(); index++) {
+            int start = boundaries[index], end = boundaries[index + 1];
+            SelectedShot selectedShot = selected.get(index);
+            CameraDefinition.Shot shot = selectedShot.shot();
+            List<CameraPoint> samples = new ArrayList<>(end - start);
+            CameraPoint filtered = null;
+            for (int tick = start; tick < end; tick++) {
+                double progress = (tick - start) / (double) Math.max(1, end - start - 1);
+                CameraDefinition.Vec3 keyPosition = keyframe(shot, progress, true);
+                CameraDefinition.Vec3 keyLook = keyframe(shot, progress, false);
+                int positionTick = sampleTick(shot.position().sampling(), tick, start, focusTick, shot.follow().lagTicks());
+                int lookTick = sampleTick(shot.lookAt().sampling(), tick, start, focusTick, shot.follow().lagTicks());
+                int axisTick = shot.axisSampling() == CameraDefinition.AxisSampling.LIVE ? tick : start;
+                Basis basis = basis(subjects, axisTick, fixedSide);
+                CameraPoint positionAnchor = anchor(shot.position(), subjects, positionTick, focusTick);
+                CameraPoint lookAnchor = anchor(shot.lookAt(), subjects, lookTick, focusTick);
+                CameraDefinition.Vec3 positionOffset = add(shot.position().offset(), keyPosition);
+                CameraDefinition.Vec3 lookOffset = add(shot.lookAt().offset(), keyLook);
+                CameraPoint rawPosition = offset(positionAnchor, basis, positionOffset);
+                CameraPoint lookAt = offset(lookAnchor, basis, lookOffset);
+                CameraPoint followed = follow(filtered, rawPosition, shot.follow(), config.constraints());
+                CameraPoint oriented = constrainOrientation(oriented(
+                        constrainDistance(followed, lookAt, config.constraints()), lookAt),
+                        filtered, config.constraints());
+                CameraPoint resolved = collision.resolve(oriented, lookAt, config.constraints());
+                samples.add(resolved);
+                filtered = resolved;
             }
-            CameraPoint p0 = midpoint(at(a,cursor), at(b,cursor));
-            CameraPoint p1 = midpoint(at(a,Math.min(duration-1,end)), at(b,Math.min(duration-1,end)));
-            shots.add(new CameraShot(type, cursor, end, position(type, p0, at(a,cursor), at(b,cursor), i),
-                    position(type, p1, at(a,Math.min(duration-1,end)), at(b,Math.min(duration-1,end)), i)));
-            cursor=end; previous=type;
+            shots.add(new CameraShot(shot.id(), selectedShot.beat(), start, end, samples));
         }
-        return new CameraPlan(duration, shots);
+        return new CameraPlan(duration, shots, collision.adjustments());
     }
-    private static CameraPoint at(List<CameraPoint> values, int tick) { return values.get(Math.max(0, Math.min(values.size()-1,tick))); }
-    private static CameraPoint midpoint(CameraPoint a, CameraPoint b) { return new CameraPoint((a.x()+b.x())/2, (a.y()+b.y())/2, (a.z()+b.z())/2, 0, 0, a.world()); }
-    private static CameraPoint position(CameraShotType type, CameraPoint mid, CameraPoint a, CameraPoint b, int sequence) {
-        double dx=b.x()-a.x(), dz=b.z()-a.z(), len=Math.hypot(dx,dz); if(len < .01) { dx=1; dz=0; len=1; }
-        dx/=len; dz/=len; double side = (sequence & 1) == 0 ? 1 : -1; // preserve side over each shot; no random axis flip
-        double back=9, lateral=0, height=3;
-        switch(type) { case WIDE -> {back=11;height=6;} case OVER_SHOULDER -> {back=4;height=2;lateral=1.5*side;}
-            case SIDE_TRACK -> {back=1;lateral=8*side;height=3;} case RANGED -> {back=14;height=7;}
-            case LOW_PUSH_IN -> {back=5;height=1;} case ARC_OVERHEAD -> {back=7;lateral=5*side;height=10;} }
-        double x=mid.x()-dx*back-dz*lateral, z=mid.z()-dz*back+dx*lateral;
-        return new CameraPoint(x, mid.y()+height, z, yawTo(x,z,mid.x(),mid.z()), pitchTo(x,mid.y()+height,z,mid.x(),mid.y()+1,z), mid.world());
+
+    private static Map<String, List<CameraPoint>> rebase(HighlightSelection selection, List<PlayerTrack> playerTracks) {
+        Map<String, List<CameraPoint>> tracks = new LinkedHashMap<>();
+        int duration = selection.endTick() - selection.startTick();
+        for (PlayerTrack track : playerTracks) {
+            List<CameraPoint> points = new ArrayList<>(duration);
+            PlayerTrack.PositionSample first = track.samples().stream()
+                    .filter(sample -> sample.tick() >= selection.startTick()).findFirst().orElse(null);
+            PlayerTrack.PositionSample held = track.samples().stream()
+                    .filter(sample -> sample.tick() < selection.startTick()).reduce((a, b) -> b).orElse(first);
+            int cursor = 0;
+            for (int tick = selection.startTick(); tick < selection.endTick(); tick++) {
+                while (cursor < track.samples().size() && track.samples().get(cursor).tick() <= tick) {
+                    held = track.samples().get(cursor++);
+                }
+                if (held != null) points.add(new CameraPoint(held.x(), held.y(), held.z(), held.yaw(), held.pitch(), "world"));
+                else points.add(new CameraPoint(0, 64, 0, 0, 0, "world"));
+            }
+            tracks.put(track.player(), points);
+        }
+        return tracks;
     }
-    private static float yawTo(double x,double z,double tx,double tz) { return (float)Math.toDegrees(Math.atan2(-(tx-x), tz-z)); }
-    private static float pitchTo(double x,double y,double z,double tx,double ty,double tz) { return (float)-Math.toDegrees(Math.atan2(ty-y, Math.hypot(tx-x,tz-z))); }
+
+    private static CameraDefinition.Shot select(List<CameraDefinition.Candidate> candidates,
+                                                 CameraDefinition config) {
+        CameraDefinition.Candidate selected = candidates.stream()
+                .sorted(Comparator.comparingInt(CameraDefinition.Candidate::weight).reversed()
+                        .thenComparing(CameraDefinition.Candidate::shot))
+                .findFirst().orElseThrow();
+        return config.shots().get(selected.shot());
+    }
+
+    private static int[] boundaries(int duration, List<SelectedShot> selected, int focusTick) {
+        int[] result = new int[selected.size() + 1];
+        int total = selected.stream().mapToInt(value -> value.shot().preferredTicks()).sum();
+        int impact = java.util.stream.IntStream.range(0, selected.size())
+                .filter(index -> selected.get(index).beat() == CameraDefinition.Beat.IMPACT)
+                .findFirst().orElse(-1);
+        if (impact < 0) {
+            proportional(result, selected, 0, selected.size(), 0, duration);
+            return result;
+        }
+        int impactDuration = Math.max(1, Math.round(duration
+                * selected.get(impact).shot().preferredTicks() / (float) total));
+        int impactStart = Math.max(impact, Math.min(duration - (selected.size() - impact),
+                focusTick - impactDuration / 2));
+        int impactEnd = Math.max(impactStart + 1, Math.min(duration - (selected.size() - impact - 1),
+                impactStart + impactDuration));
+        proportional(result, selected, 0, impact, 0, impactStart);
+        result[impact] = impactStart;
+        result[impact + 1] = impactEnd;
+        proportional(result, selected, impact + 1, selected.size(), impactEnd, duration);
+        return result;
+    }
+
+    private static void proportional(int[] result, List<SelectedShot> selected,
+                                     int from, int to, int startTick, int endTick) {
+        result[from] = startTick;
+        if (to <= from) return;
+        int total = selected.subList(from, to).stream()
+                .mapToInt(value -> value.shot().preferredTicks()).sum();
+        int cursor = 0;
+        for (int index = from + 1; index < to; index++) {
+            cursor += selected.get(index - 1).shot().preferredTicks();
+            int minimum = result[index - 1] + 1;
+            int maximum = endTick - (to - index);
+            result[index] = Math.max(minimum,
+                    Math.min(maximum, startTick + Math.round((endTick - startTick) * cursor / (float) total)));
+        }
+        result[to] = endTick;
+    }
+
+    private static CameraDefinition.Scene classify(SubjectContext subjects, List<CombatEvent> events) {
+        if (events.stream().anyMatch(event -> event.type() == CombatEvent.Type.DEATH)) return CameraDefinition.Scene.FINISHER;
+        long projectiles = events.stream().filter(event -> event.type() == CombatEvent.Type.PROJECTILE).count();
+        long impacts = events.stream().filter(event -> event.type() == CombatEvent.Type.HURT
+                || event.type() == CombatEvent.Type.CRITICAL).count();
+        double averageDistance = 0;
+        int samples = Math.min(subjects.primary().size(), subjects.secondary().size());
+        if (samples > 0) {
+            averageDistance = java.util.stream.IntStream.range(0, samples)
+                    .mapToDouble(i -> distance(subjects.primary().get(i), subjects.secondary().get(i))).average().orElse(0);
+        }
+        if (projectiles >= 2 && averageDistance >= 6) return CameraDefinition.Scene.RANGED;
+        if (impacts >= 6) return CameraDefinition.Scene.COMBO;
+        return CameraDefinition.Scene.MELEE;
+    }
+
+    private static SubjectContext subjects(List<Map.Entry<String, List<CameraPoint>>> tracks,
+                                           List<CombatEvent> events, int focusTick, CameraPoint fallback) {
+        Map.Entry<String, List<CameraPoint>> primary = tracks.isEmpty()
+                ? Map.entry("primary", List.of(fallback)) : tracks.get(0);
+        Map.Entry<String, List<CameraPoint>> secondary = tracks.size() < 2 ? primary : tracks.get(1);
+        Optional<String> defenderName = events.stream().filter(event -> event.tick() == focusTick)
+                .map(CombatEvent::subject).flatMap(Optional::stream).findFirst();
+        if (defenderName.isPresent()) {
+            for (Map.Entry<String, List<CameraPoint>> entry : tracks) {
+                if (entry.getKey().equals(defenderName.get())) {
+                    secondary = entry;
+                    primary = tracks.stream().filter(value -> !value.getKey().equals(entry.getKey())).findFirst().orElse(entry);
+                    break;
+                }
+            }
+        }
+        return new SubjectContext(primary.getKey(), primary.getValue(), secondary.getKey(), secondary.getValue());
+    }
+
+    private static int sampleTick(CameraDefinition.Sampling sampling, int tick, int start, int focus, int lag) {
+        int sampled = switch (sampling) {
+            case LIVE -> tick;
+            case SHOT_START -> start;
+            case BEAT -> focus;
+        };
+        return Math.max(0, sampled - lag);
+    }
+
+    private static CameraPoint anchor(CameraDefinition.AnchorSpec spec, SubjectContext subjects,
+                                      int tick, int focusTick) {
+        CameraPoint primary = at(subjects.primary(), tick), secondary = at(subjects.secondary(), tick);
+        return switch (spec.anchor()) {
+            case WORLD -> new CameraPoint(0, 0, 0, 0, 0, primary.world());
+            case FIGHT_MIDPOINT -> midpoint(primary, secondary);
+            case EVENT_POSITION -> midpoint(at(subjects.primary(), focusTick), at(subjects.secondary(), focusTick));
+            case SUBJECT -> switch (spec.role()) {
+                case ATTACKER, PRIMARY -> primary;
+                case DEFENDER, SECONDARY -> secondary;
+            };
+        };
+    }
+
+    private static Basis basis(SubjectContext subjects, int tick, int side) {
+        CameraPoint a = at(subjects.primary(), tick), b = at(subjects.secondary(), tick);
+        double dx = b.x() - a.x(), dz = b.z() - a.z(), length = Math.hypot(dx, dz);
+        if (length < .001) { dx = 1; dz = 0; length = 1; }
+        dx /= length; dz /= length;
+        return new Basis(dx, dz, -dz * side, dx * side);
+    }
+
+    private static int sideFor(SubjectContext subjects, int focusTick) {
+        CameraPoint a = at(subjects.primary(), focusTick), b = at(subjects.secondary(), focusTick);
+        long hash = Double.doubleToLongBits(a.x() + b.z());
+        return (hash & 1) == 0 ? 1 : -1;
+    }
+
+    private static CameraDefinition.Vec3 keyframe(CameraDefinition.Shot shot, double progress, boolean position) {
+        List<CameraDefinition.Keyframe> values = shot.keyframes();
+        CameraDefinition.Keyframe before = values.get(0), after = values.get(values.size()-1);
+        for (int index = 1; index < values.size(); index++) {
+            if (progress <= values.get(index).time()) {
+                before = values.get(index - 1); after = values.get(index); break;
+            }
+        }
+        double local = (progress - before.time()) / Math.max(.00001, after.time() - before.time());
+        local = Math.max(0, Math.min(1, local));
+        local = local * local * (3 - 2 * local);
+        return CameraDefinition.Vec3.lerp(position ? before.positionOffset() : before.lookOffset(),
+                position ? after.positionOffset() : after.lookOffset(), local);
+    }
+
+    private static CameraPoint offset(CameraPoint anchor, Basis basis, CameraDefinition.Vec3 offset) {
+        return new CameraPoint(anchor.x() + basis.forwardX()*offset.forward() + basis.rightX()*offset.right(),
+                anchor.y() + offset.up(),
+                anchor.z() + basis.forwardZ()*offset.forward() + basis.rightZ()*offset.right(),
+                0, 0, anchor.world());
+    }
+
+    private static CameraPoint follow(CameraPoint previous, CameraPoint target, CameraDefinition.Follow follow,
+                                      CameraDefinition.Constraints constraints) {
+        if (previous == null) return target;
+        double dx = target.x()-previous.x(), dy = target.y()-previous.y(), dz = target.z()-previous.z();
+        double distance = Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if (distance <= follow.deadZone()) return previous;
+        double step = Math.min(Math.min(follow.maxSpeed(), constraints.maximumMovePerTick()),
+                distance * follow.smoothing());
+        double ratio = distance == 0 ? 1 : step / distance;
+        return new CameraPoint(previous.x()+dx*ratio, previous.y()+dy*ratio, previous.z()+dz*ratio,
+                previous.yaw(), previous.pitch(), target.world());
+    }
+
+    private static CameraPoint constrainDistance(CameraPoint camera, CameraPoint target,
+                                                 CameraDefinition.Constraints constraints) {
+        double dx = camera.x()-target.x(), dy = camera.y()-target.y(), dz = camera.z()-target.z();
+        double distance = Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if (distance < .001) { dx = 0; dy = 0; dz = -1; distance = 1; }
+        double wanted = Math.max(constraints.minimumSubjectDistance(),
+                Math.min(constraints.maximumSubjectDistance(), distance));
+        if (Math.abs(wanted-distance) < .001) return camera;
+        double ratio = wanted/distance;
+        return new CameraPoint(target.x()+dx*ratio, target.y()+dy*ratio, target.z()+dz*ratio,
+                camera.yaw(), camera.pitch(), camera.world());
+    }
+
+    private static CameraPoint constrainOrientation(CameraPoint current, CameraPoint previous,
+                                                    CameraDefinition.Constraints constraints) {
+        if (previous == null) return current;
+        float delta = angleDelta(previous.yaw(), current.yaw());
+        float maximum = (float) constraints.maximumYawPerTick();
+        float yaw = previous.yaw() + Math.max(-maximum, Math.min(maximum, delta));
+        return new CameraPoint(current.x(), current.y(), current.z(), yaw, current.pitch(), current.world());
+    }
+
+    private static float angleDelta(float from, float to) {
+        float delta = (to-from)%360;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        return delta;
+    }
+
+    private static CameraPoint oriented(CameraPoint camera, CameraPoint target) {
+        double dx = target.x()-camera.x(), dy = target.y()-camera.y(), dz = target.z()-camera.z();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        return new CameraPoint(camera.x(), camera.y(), camera.z(), yaw, pitch, camera.world());
+    }
+
+    private static CameraDefinition.Vec3 add(CameraDefinition.Vec3 a, CameraDefinition.Vec3 b) {
+        return new CameraDefinition.Vec3(a.forward()+b.forward(), a.right()+b.right(), a.up()+b.up());
+    }
+    private static CameraPoint at(List<CameraPoint> values, int tick) {
+        return values.get(Math.max(0, Math.min(values.size()-1, tick)));
+    }
+    private static CameraPoint midpoint(CameraPoint a, CameraPoint b) {
+        return new CameraPoint((a.x()+b.x())/2, (a.y()+b.y())/2, (a.z()+b.z())/2, 0, 0, a.world());
+    }
+    private static double distance(CameraPoint a, CameraPoint b) {
+        return Math.sqrt(Math.pow(a.x()-b.x(),2)+Math.pow(a.y()-b.y(),2)+Math.pow(a.z()-b.z(),2));
+    }
+
+    private record SubjectContext(String primaryName, List<CameraPoint> primary,
+                                  String secondaryName, List<CameraPoint> secondary) {}
+    private record Basis(double forwardX, double forwardZ, double rightX, double rightZ) {}
+    private record SelectedShot(CameraDefinition.Beat beat, CameraDefinition.Shot shot) {}
 }

@@ -1,0 +1,192 @@
+import type {
+  AnchorSpec, Beat, CameraDefinition, CameraSample, EvaluatedShot, Point,
+  ReplayPlayer, ReplayPreview, Scene, SequenceSlot, Shot, Vec3
+} from "./types";
+
+const ZERO: Vec3 = { forward: 0, right: 0, up: 0 };
+
+export function classify(replay: ReplayPreview): Scene {
+  const events = selectedEvents(replay);
+  if (events.some(event => event.type === "DEATH")) return "FINISHER";
+  const projectiles = events.filter(event => event.type === "PROJECTILE").length;
+  const impacts = events.filter(event => event.type === "HURT" || event.type === "CRITICAL").length;
+  const [a, b] = rolePlayers(replay);
+  let distance = 0;
+  let count = 0;
+  if (a && b) {
+    for (let tick = replay.selection.startTick; tick < replay.selection.endTick; tick++) {
+      distance += length(sub(sample(a, tick), sample(b, tick))); count++;
+    }
+  }
+  if (projectiles >= 2 && distance / Math.max(1, count) >= 6) return "RANGED";
+  if (impacts >= 6) return "COMBO";
+  return "MELEE";
+}
+
+export function evaluateSequence(definition: CameraDefinition, replay: ReplayPreview,
+                                 scene: Scene = classify(replay)): EvaluatedShot[] {
+  const slots = definition.sequences[scene];
+  const chosen = slots.map(slot => ({ slot, id: candidateId(slot) }));
+  const total = chosen.reduce((sum, value) => sum + definition.shots[value.id]["preferred-ticks"], 0);
+  const duration = replay.selection.endTick - replay.selection.startTick;
+  const boundaries = Array(chosen.length + 1).fill(replay.selection.startTick) as number[];
+  const impact = chosen.findIndex(value => value.slot.beat === "IMPACT");
+  if (impact >= 0) {
+    const impactDuration = Math.max(1, Math.round(duration
+      * definition.shots[chosen[impact].id]["preferred-ticks"] / total));
+    const focus = replay.selection.focusTick - replay.selection.startTick;
+    const impactStart = Math.max(impact, Math.min(duration - (chosen.length-impact), focus-Math.floor(impactDuration/2)));
+    const impactEnd = Math.max(impactStart+1,
+      Math.min(duration-(chosen.length-impact-1), impactStart+impactDuration));
+    proportional(boundaries, chosen, definition, 0, impact, 0, impactStart);
+    boundaries[impact] = impactStart; boundaries[impact+1] = impactEnd;
+    proportional(boundaries, chosen, definition, impact+1, chosen.length, impactEnd, duration);
+  } else {
+    proportional(boundaries, chosen, definition, 0, chosen.length, 0, duration);
+  }
+  for (let index=0; index<boundaries.length; index++) boundaries[index] += replay.selection.startTick;
+  return chosen.map((value, index) => evaluateShot(value.id, value.slot.beat,
+    definition.shots[value.id], replay, boundaries[index], boundaries[index + 1]));
+}
+
+function proportional(boundaries: number[], chosen: {slot: SequenceSlot; id: string}[],
+                      definition: CameraDefinition, from: number, to: number, start: number, end: number) {
+  boundaries[from] = start;
+  if (to <= from) return;
+  const total = chosen.slice(from, to).reduce((sum, value) => sum + definition.shots[value.id]["preferred-ticks"], 0);
+  let cursor = 0;
+  for (let index=from+1; index<to; index++) {
+    cursor += definition.shots[chosen[index-1].id]["preferred-ticks"];
+    boundaries[index] = Math.max(boundaries[index-1]+1,
+      Math.min(end-(to-index), start+Math.round((end-start)*cursor/total)));
+  }
+  boundaries[to] = end;
+}
+
+export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayPreview,
+                             startTick = replay.selection.startTick,
+                             endTick = replay.selection.endTick): EvaluatedShot {
+  const samples: CameraSample[] = [];
+  let previous: Point | undefined;
+  const side = sideFor(replay);
+  for (let tick = startTick; tick < endTick; tick++) {
+    const progress = (tick - startTick) / Math.max(1, endTick - startTick - 1);
+    const positionTick = samplingTick(shot.position.sampling, tick, startTick,
+      replay.selection.focusTick, shot.follow["lag-ticks"]);
+    const lookTick = samplingTick(shot["look-at"].sampling, tick, startTick,
+      replay.selection.focusTick, shot.follow["lag-ticks"]);
+    const axisTick = shot["axis-sampling"] === "LIVE" ? tick : startTick;
+    const basis = fightBasis(replay, axisTick, side);
+    const positionAnchor = anchor(shot.position, replay, positionTick);
+    const lookAnchor = anchor(shot["look-at"], replay, lookTick);
+    const position = offset(positionAnchor, basis, add(shot.position.offset ?? ZERO,
+      interpolateFrames(shot, progress, "position")));
+    const lookAt = offset(lookAnchor, basis, add(shot["look-at"].offset ?? ZERO,
+      interpolateFrames(shot, progress, "look")));
+    const filtered = follow(previous, position, shot);
+    previous = filtered;
+    const dx = lookAt.x - filtered.x, dy = lookAt.y - filtered.y, dz = lookAt.z - filtered.z;
+    samples.push({ ...filtered, yaw: Math.atan2(-dx, dz) * 180 / Math.PI,
+      pitch: -Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI, lookAt });
+  }
+  return { id, beat, startTick, endTick, samples };
+}
+
+function candidateId(slot: SequenceSlot): string {
+  const candidates = slot.candidates.map(value => typeof value === "string"
+    ? { shot: value, weight: 1 } : { shot: value.shot, weight: value.weight ?? 1 });
+  candidates.sort((a, b) => b.weight - a.weight || a.shot.localeCompare(b.shot));
+  return candidates[0].shot;
+}
+
+function selectedEvents(replay: ReplayPreview) {
+  return replay.events.filter(event => event.tick >= replay.selection.startTick
+    && event.tick < replay.selection.endTick);
+}
+
+function rolePlayers(replay: ReplayPreview): [ReplayPlayer | undefined, ReplayPlayer | undefined] {
+  const attacker = replay.players.find(player => player.id === replay.roles.attacker) ?? replay.players[0];
+  const defender = replay.players.find(player => player.id === replay.roles.defender) ?? replay.players[1] ?? attacker;
+  return [attacker, defender];
+}
+
+function anchor(spec: AnchorSpec, replay: ReplayPreview, tick: number): Point {
+  const [attacker, defender] = rolePlayers(replay);
+  const primary = attacker ? sample(attacker, tick) : { x: 0, y: 0, z: 0 };
+  const secondary = defender ? sample(defender, tick) : primary;
+  if (spec.anchor === "WORLD") return { x: 0, y: 0, z: 0 };
+  if (spec.anchor === "FIGHT_MIDPOINT") return midpoint(primary, secondary);
+  if (spec.anchor === "EVENT_POSITION") {
+    return midpoint(attacker ? sample(attacker, replay.selection.focusTick) : primary,
+      defender ? sample(defender, replay.selection.focusTick) : secondary);
+  }
+  return spec.role === "DEFENDER" || spec.role === "SECONDARY" ? secondary : primary;
+}
+
+function sample(player: ReplayPlayer, tick: number): Point {
+  const raw = player.samples[Math.max(0, Math.min(player.samples.length - 1, tick))];
+  return raw ? { x: raw[1], y: raw[2], z: raw[3] } : { x: 0, y: 0, z: 0 };
+}
+
+function samplingTick(mode: string, tick: number, start: number, beat: number, lag: number) {
+  return Math.max(0, (mode === "LIVE" ? tick : mode === "SHOT_START" ? start : beat) - lag);
+}
+
+function fightBasis(replay: ReplayPreview, tick: number, side: number) {
+  const [attacker, defender] = rolePlayers(replay);
+  const a = attacker ? sample(attacker, tick) : { x: 0, y: 0, z: 0 };
+  const b = defender ? sample(defender, tick) : { x: 1, y: 0, z: 0 };
+  let dx = b.x - a.x, dz = b.z - a.z;
+  const size = Math.hypot(dx, dz) || 1; dx /= size; dz /= size;
+  return { fx: dx, fz: dz, rx: -dz * side, rz: dx * side };
+}
+
+function sideFor(replay: ReplayPreview) {
+  const [a, b] = rolePlayers(replay);
+  if (!a || !b) return 1;
+  const pa = sample(a, replay.selection.focusTick), pb = sample(b, replay.selection.focusTick);
+  const bytes = new ArrayBuffer(8);
+  const view = new DataView(bytes);
+  view.setFloat64(0, pa.x + pb.z, false);
+  return (view.getBigUint64(0, false) & 1n) === 0n ? 1 : -1;
+}
+
+function offset(anchor: Point, basis: ReturnType<typeof fightBasis>, value: Vec3): Point {
+  return { x: anchor.x + basis.fx * value.forward + basis.rx * value.right,
+    y: anchor.y + value.up, z: anchor.z + basis.fz * value.forward + basis.rz * value.right };
+}
+
+function interpolateFrames(shot: Shot, progress: number, field: "position" | "look"): Vec3 {
+  let before = shot.keyframes[0], after = shot.keyframes.at(-1)!;
+  for (let index = 1; index < shot.keyframes.length; index++) {
+    if (progress <= shot.keyframes[index].time) {
+      before = shot.keyframes[index - 1]; after = shot.keyframes[index]; break;
+    }
+  }
+  let t = (progress - before.time) / Math.max(.00001, after.time - before.time);
+  t = Math.max(0, Math.min(1, t)); t = t * t * (3 - 2 * t);
+  return lerp((before[field] ?? ZERO) as Vec3, (after[field] ?? ZERO) as Vec3, t);
+}
+
+function follow(previous: Point | undefined, target: Point, shot: Shot): Point {
+  if (!previous) return target;
+  const delta = sub(target, previous), distance = length(delta);
+  if (distance <= shot.follow["dead-zone"]) return previous;
+  const step = Math.min(shot.follow["max-speed"], distance * shot.follow.smoothing);
+  return addPoint(previous, scale(delta, step / (distance || 1)));
+}
+
+function midpoint(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+}
+function add(a: Vec3, b: Vec3): Vec3 {
+  return { forward: a.forward + b.forward, right: a.right + b.right, up: a.up + b.up };
+}
+function lerp(a: Vec3, b: Vec3, t: number): Vec3 {
+  return { forward: a.forward + (b.forward - a.forward) * t,
+    right: a.right + (b.right - a.right) * t, up: a.up + (b.up - a.up) * t };
+}
+function sub(a: Point, b: Point): Point { return { x: a.x-b.x, y: a.y-b.y, z: a.z-b.z }; }
+function addPoint(a: Point, b: Point): Point { return { x: a.x+b.x, y: a.y+b.y, z: a.z+b.z }; }
+function scale(a: Point, value: number): Point { return { x: a.x*value, y: a.y*value, z: a.z*value }; }
+function length(value: Point) { return Math.hypot(value.x, value.y, value.z); }

@@ -1,11 +1,15 @@
 package com.kamesuta.pvpscene.highlight.camera;
 
-import java.util.*;
+import java.util.List;
 
 public final class CameraPlan {
     private final List<CameraShot> shots;
     private final int duration;
+    private final int collisionAdjustments;
     public CameraPlan(int duration, List<CameraShot> shots) {
+        this(duration, shots, 0);
+    }
+    public CameraPlan(int duration, List<CameraShot> shots, int collisionAdjustments) {
         if (duration < 1 || shots == null || shots.isEmpty()) throw new IllegalArgumentException("non-empty camera plan required");
         if (shots.get(0).startTick() != 0 || shots.get(shots.size() - 1).endTick() != duration) {
             throw new IllegalArgumentException("shots must cover the complete plan");
@@ -17,16 +21,14 @@ public final class CameraPlan {
         }
         this.duration = duration;
         this.shots = List.copyOf(shots);
+        this.collisionAdjustments = Math.max(0, collisionAdjustments);
     }
     public int duration() { return duration; }
     public List<CameraShot> shots() { return shots; }
+    public int collisionAdjustments() { return collisionAdjustments; }
     public CameraPoint pointAt(int tick) {
         tick = Math.max(0, Math.min(duration - 1, tick));
-        CameraShot shot = shots.get(shots.size()-1);
-        for (CameraShot candidate : shots) if (tick < candidate.endTick()) { shot = candidate; break; }
-        double progress = (tick-shot.startTick()) / (double) Math.max(1, shot.endTick()-shot.startTick());
-        // smoothstep avoids mechanical linear starts/stops.
-        progress = progress * progress * (3 - 2 * progress);
-        return CameraPoint.lerp(shot.start(), shot.end(), progress);
+        for (CameraShot shot : shots) if (tick < shot.endTick()) return shot.pointAt(tick);
+        return shots.get(shots.size() - 1).pointAt(tick);
     }
 }

@@ -11,6 +11,8 @@ import com.kamesuta.pvpscene.match.MatchController;
 import com.kamesuta.pvpscene.play.PlayController;
 import com.kamesuta.pvpscene.replay.ReplayService;
 import com.kamesuta.pvpscene.highlight.HighlightController;
+import com.kamesuta.pvpscene.highlight.camera.CameraDefinition;
+import com.kamesuta.pvpscene.highlight.camera.CameraDefinitionLoader;
 import com.kamesuta.pvpscene.highlight.replay.CameraReplayHook;
 
 import me.jumper251.replay.api.ReplayAPI;
@@ -40,6 +42,7 @@ public final class PvPScene extends JavaPlugin {
     private MatchController matchController;
     private PlayController playController;
     private HighlightController highlightController;
+    private CameraDefinition cameraDefinition;
     private CameraReplayHook cameraReplayHook;
     private Listener cameraFinishListener;
     private boolean cameraHookRegistered;
@@ -47,7 +50,9 @@ public final class PvPScene extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        saveResource("camera-shots.yml", false);
         this.config = loadConfig0();
+        this.cameraDefinition = loadCameraDefinition();
 
         this.replayService = new ReplayService(getLogger(), config.replayNamePrefix());
         this.botDirector = new BotDirector(getLogger(), config);
@@ -57,7 +62,7 @@ public final class PvPScene extends JavaPlugin {
         // 再生終了イベントリスナー (AdvancedReplay 有効時のみ。softdepend なので存在チェック必須)
         if (replayService.isAvailable()) {
             getServer().getPluginManager().registerEvents(playController, this);
-            this.highlightController = new HighlightController(this, getLogger(), replayService, config);
+            this.highlightController = new HighlightController(this, getLogger(), replayService, config, cameraDefinition);
             this.cameraReplayHook = new CameraReplayHook();
             try {
                 ReplayAPI.getInstance().registerHook(cameraReplayHook);
@@ -139,6 +144,13 @@ public final class PvPScene extends JavaPlugin {
         botDirector.setConfig(config);
         if (highlightController != null) {
             highlightController.setConfig(config);
+            try {
+                CameraDefinition candidate = loadCameraDefinition();
+                this.cameraDefinition = candidate;
+                highlightController.setCameraDefinition(candidate);
+            } catch (IllegalArgumentException error) {
+                getLogger().warning("camera-shots.yml が不正なため直前の定義を維持します: " + error.getMessage());
+            }
         }
         // replayService (namePrefix) / MatchController は config に依存しないので差し替え不要。
         // prefix を変更した場合は再起動で反映される。
@@ -146,5 +158,9 @@ public final class PvPScene extends JavaPlugin {
 
     private PvPSceneConfig loadConfig0() {
         return new PvPSceneConfig(getConfig());
+    }
+
+    private CameraDefinition loadCameraDefinition() {
+        return new CameraDefinitionLoader().load(new java.io.File(getDataFolder(), "camera-shots.yml"));
     }
 }

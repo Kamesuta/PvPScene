@@ -15,3 +15,8 @@ run/
 # logs / temp
 *.log
 tmp/
+
+# Camera editor development data
+tools/camera-editor/node_modules/
+tools/camera-editor/dist/
+tools/camera-editor/.data/

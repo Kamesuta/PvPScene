@@ -4,6 +4,9 @@ import type {
 } from "./types";
 
 const ZERO: Vec3 = { forward: 0, right: 0, up: 0 };
+const PREVIEW_VERTICAL_FOV = 55;
+const SUBJECT_BODY_RADIUS = 1.05;
+const FRAMING_PADDING = 1.12;
 
 export function classify(replay: ReplayPreview): Scene {
   const events = selectedEvents(replay);
@@ -68,6 +71,8 @@ export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayP
                              endTick = replay.selection.endTick): EvaluatedShot {
   const samples: CameraSample[] = [];
   let previous: Point | undefined;
+  let previousLookAt: Point | undefined;
+  let previousFramingDistance: number | undefined;
   const side = sideFor(replay);
   for (let tick = startTick; tick < endTick; tick++) {
     const progress = (tick - startTick) / Math.max(1, endTick - startTick - 1);
@@ -81,10 +86,15 @@ export function evaluateShot(id: string, beat: Beat, shot: Shot, replay: ReplayP
     const lookAnchor = anchor(shot["look-at"], replay, lookTick);
     const position = offset(positionAnchor, basis, add(shot.position.offset ?? ZERO,
       interpolateFrames(shot, progress, "position")));
-    const lookAt = offset(lookAnchor, basis, add(shot["look-at"].offset ?? ZERO,
+    const rawLookAt = offset(lookAnchor, basis, add(shot["look-at"].offset ?? ZERO,
       interpolateFrames(shot, progress, "look")));
-    const filtered = follow(previous, position, shot);
+    const followed = follow(previous, position, shot);
+    const lookAt = follow(previousLookAt, rawLookAt, shot);
+    const framing = frameGroupShot(followed, lookAt, shot, replay, tick, previousFramingDistance);
+    const filtered = framing.camera;
+    previousFramingDistance = framing.distance;
     previous = filtered;
+    previousLookAt = lookAt;
     const dx = lookAt.x - filtered.x, dy = lookAt.y - filtered.y, dz = lookAt.z - filtered.z;
     samples.push({ ...filtered, yaw: Math.atan2(-dx, dz) * 180 / Math.PI,
       pitch: -Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI, lookAt });
@@ -174,6 +184,28 @@ function follow(previous: Point | undefined, target: Point, shot: Shot): Point {
   if (distance <= shot.follow["dead-zone"]) return previous;
   const step = Math.min(shot.follow["max-speed"], distance * shot.follow.smoothing);
   return addPoint(previous, scale(delta, step / (distance || 1)));
+}
+
+function frameGroupShot(camera: Point, lookAt: Point, shot: Shot, replay: ReplayPreview,
+                        tick: number, previousDistance: number | undefined):
+                        { camera: Point; distance: number | undefined } {
+  if (shot.position.anchor !== "FIGHT_MIDPOINT" || shot["look-at"].anchor !== "FIGHT_MIDPOINT") {
+    return { camera, distance: undefined };
+  }
+  const [primary, secondary] = rolePlayers(replay);
+  if (!primary || !secondary) return { camera, distance: undefined };
+
+  const centers = [sample(primary, tick), sample(secondary, tick)]
+    .map(point => ({ x: point.x, y: point.y + .9, z: point.z }));
+  const radius = Math.max(...centers.map(center => length(sub(center, lookAt)))) + SUBJECT_BODY_RADIUS;
+  const required = radius / Math.sin(PREVIEW_VERTICAL_FOV * Math.PI / 360) * FRAMING_PADDING;
+  // Grow immediately to preserve composition; return slowly to avoid breathing as players converge.
+  const held = previousDistance === undefined ? required : Math.max(required, previousDistance * .985);
+  const delta = sub(camera, lookAt);
+  const distance = length(delta);
+  if (distance >= held) return { camera, distance: held };
+  const direction = distance < .0001 ? { x: 0, y: .2, z: -1 } : scale(delta, 1 / distance);
+  return { camera: addPoint(lookAt, scale(direction, held)), distance: held };
 }
 
 function midpoint(a: Point, b: Point): Point {

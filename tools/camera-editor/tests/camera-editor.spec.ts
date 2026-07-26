@@ -79,6 +79,9 @@ test("selecting a rig switches the Web preview to that shot", async ({ page }) =
 
 test("MaxSpeed limits camera movement in the Web preview", async ({ page }) => {
   await page.locator("#shotSelect").selectOption("editable");
+  // Test ordinary tracking independently from the group-framing safety constraint.
+  await page.locator("#positionAnchor").selectOption("SUBJECT");
+  await page.locator("#lookAnchor").selectOption("SUBJECT");
 
   const displacement = async (speed: string) => {
     await page.locator("#maxSpeed").fill(speed);
@@ -108,4 +111,28 @@ test("MaxSpeed also smooths vertical look-at movement", async ({ page }) => {
   const end = Number(await page.locator("#cameraPreview").getAttribute("data-look-y"));
 
   expect(Math.abs(end - start)).toBeLessThanOrEqual(.201);
+});
+
+test("a midpoint group shot stays wide enough for two separated fighters", async ({ page }) => {
+  await page.locator("#shotSelect").selectOption("editable");
+  await page.locator("#maxSpeed").fill("0.01");
+  await page.locator("#maxSpeed").blur();
+  await page.locator("#timeline").fill("20");
+
+  const panel = page.locator("#cameraPreview");
+  const camera = await panel.evaluate(element => ({
+    x: Number((element as HTMLElement).dataset.x),
+    y: Number((element as HTMLElement).dataset.y),
+    z: Number((element as HTMLElement).dataset.z),
+    lookX: Number((element as HTMLElement).dataset.lookX),
+    lookY: Number((element as HTMLElement).dataset.lookY),
+    lookZ: Number((element as HTMLElement).dataset.lookZ)
+  }));
+  const cameraDistance = Math.hypot(
+    camera.x-camera.lookX, camera.y-camera.lookY, camera.z-camera.lookZ);
+
+  // At tick 20 the fixture's fighters are six blocks apart and have a two-block vertical extent.
+  const conservativeRadius = Math.hypot(3, 2) + 1.05;
+  const required = conservativeRadius / Math.sin(55 * Math.PI / 360) * 1.12;
+  expect(cameraDistance).toBeGreaterThanOrEqual(required - .01);
 });

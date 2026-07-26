@@ -43,4 +43,44 @@ describe("procedural camera evaluator", () => {
     expect(result.samples[3].x).toBeGreaterThan(result.samples[0].x);
     expect(result.samples[3].z).toBeGreaterThan(result.samples[0].z);
   });
+
+  it("applies MaxSpeed to the look-at target as well as camera position", () => {
+    const bobbing: ReplayPreview = structuredClone(replay);
+    bobbing.players[1].samples = [
+      [0,6,64,0,0,0], [1,6,70,1,0,0], [2,6,62,2,0,0], [3,6,72,3,0,0]
+    ];
+    const rig = shot("LIVE");
+    rig.follow.smoothing = 1;
+    rig.follow["max-speed"] = .01;
+
+    const result = evaluateShot("smooth-look", "ESTABLISH", rig, bobbing);
+    for (let index = 1; index < result.samples.length; index++) {
+      const before = result.samples[index - 1].lookAt;
+      const after = result.samples[index].lookAt;
+      expect(Math.hypot(after.x-before.x, after.y-before.y, after.z-before.z)).toBeLessThanOrEqual(.010001);
+    }
+  });
+
+  it("dollies a midpoint group shot back far enough to frame both fighters", () => {
+    const separated: ReplayPreview = structuredClone(replay);
+    separated.players[0].samples = separated.players[0].samples.map((value, tick) =>
+      [tick, -20, value[2], 0, 0, 0]);
+    separated.players[1].samples = separated.players[1].samples.map((value, tick) =>
+      [tick, 20, value[2], 0, 0, 0]);
+    const rig = shot("LIVE");
+    rig["look-at"].anchor = "FIGHT_MIDPOINT";
+    rig.follow["max-speed"] = .01;
+
+    const result = evaluateShot("two-shot", "EXCHANGE", rig, separated);
+    for (const value of result.samples) {
+      const cameraDistance = Math.hypot(
+        value.x-value.lookAt.x, value.y-value.lookAt.y, value.z-value.lookAt.z);
+      const subjectRadius = Math.max(
+        Math.hypot(-20-value.lookAt.x, 64.9-value.lookAt.y, -value.lookAt.z),
+        Math.hypot(20-value.lookAt.x, 64.9-value.lookAt.y, -value.lookAt.z)
+      ) + 1.05;
+      const required = subjectRadius / Math.sin(55 * Math.PI / 360) * 1.12;
+      expect(cameraDistance).toBeGreaterThanOrEqual(required - .0001);
+    }
+  });
 });

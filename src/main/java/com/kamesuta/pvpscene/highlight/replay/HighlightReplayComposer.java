@@ -13,6 +13,11 @@ public final class HighlightReplayComposer {
     public static final String CAMERA_NAME = "PvPSceneCam";
     /** Prefix rather than an exact marker, so the replay hook can select a collision-free camera. */
     public static final String CAMERA_MARKER = "pvpscene:camera:v1";
+    /**
+     * CameraPoint is an optical/lens position, while AdvancedReplay moves a standing player NPC
+     * by its feet. Minecraft spectates that NPC from its eye, 1.62 blocks above its feet.
+     */
+    static final double CAMERA_NPC_EYE_HEIGHT = 1.62;
 
     public Replay compose(String outputId, Replay source, int startTick, int endTick, CameraPlan camera) {
         if (source == null) throw new IllegalArgumentException("source");
@@ -49,7 +54,7 @@ public final class HighlightReplayComposer {
         CameraPoint first = camera.pointAt(0);
         String world = activeWorld(spawns, first.world());
         UUID cameraUuid = cameraUuid(source, cameraName, world);
-        LocationData location=new LocationData(first.x(), first.y(), first.z(), world); location.setYaw(first.yaw()); location.setPitch(first.pitch());
+        LocationData location = cameraLocation(first, world);
         add(out, 0, new ActionData(0, ActionType.SPAWN, cameraName, new SpawnData(cameraUuid, location, new SignatureData(cameraName, "", ""))));
         add(out, 0, new ActionData(0, ActionType.CUSTOM, cameraName, new ChatData(CAMERA_MARKER + ":" + cameraName)));
         for (int tick=0; tick<duration; tick++) {
@@ -62,7 +67,18 @@ public final class HighlightReplayComposer {
     static MovingData cameraMove(CameraPoint point) {
         // AdvancedReplay's constructor order is pitch, then yaw.  CameraPoint deliberately
         // follows Bukkit's yaw, then pitch convention, so keep the conversion explicit.
-        return new MovingData(point.x(), point.y(), point.z(), point.pitch(), point.yaw());
+        return new MovingData(point.x(), npcFeetY(point), point.z(), point.pitch(), point.yaw());
+    }
+
+    static LocationData cameraLocation(CameraPoint point, String world) {
+        LocationData location = new LocationData(point.x(), npcFeetY(point), point.z(), world);
+        location.setYaw(point.yaw());
+        location.setPitch(point.pitch());
+        return location;
+    }
+
+    private static double npcFeetY(CameraPoint point) {
+        return point.y() - CAMERA_NPC_EYE_HEIGHT;
     }
 
     private static String cameraName(ReplayData source) {

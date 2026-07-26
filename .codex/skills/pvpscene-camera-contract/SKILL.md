@@ -48,4 +48,6 @@ Never fix only the visible implementation.
 - Compare position, yaw, and pitch at every tick with absolute tolerance `1e-4`.
 - Keep shared deterministic behavior inside the contract.
 - Keep Bukkit collision and world ray tracing after the shared evaluator; test those separately in Java.
+- Treat `CameraPoint` as an optical/lens position. Keep the AdvancedReplay player-NPC eye-to-feet
+  conversion in `HighlightReplayComposer` and cover it with its Java adapter test.
 - When adding a new schema field, add it to the Java loader/model, TypeScript types/editor, both evaluators, and the shared contract fixture in the same change.

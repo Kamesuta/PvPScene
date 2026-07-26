@@ -9,6 +9,7 @@
 | YAML parsing | `CameraDefinitionLoader.java` | `js-yaml` plus editor validation |
 | Java contract | `CameraContractTest.java` | `camera-contract.test.ts` |
 | Shared input/output | `src/test/resources/camera-contract/` | Same files |
+| Runtime output adapter | `HighlightReplayComposer.java` | No conversion; Three.js uses lens coordinates |
 
 ## Method mapping
 
@@ -68,3 +69,11 @@ Output sample components are:
 
 Java stores yaw and pitch as floats while TypeScript uses doubles, so the cross-language absolute
 tolerance is `1e-4`.
+
+## Runtime coordinate boundary
+
+`CameraPoint.x/y/z` and `CameraSample.x/y/z` are optical lens coordinates. Three.js places its
+camera directly at those coordinates. AdvancedReplay instead moves a standing player NPC by its
+feet, while Minecraft spectates from the NPC eye. `HighlightReplayComposer` must therefore write
+the NPC at `CameraPoint.y - 1.62` for both spawn and every movement packet. Keep this adapter
+outside the shared evaluator and verify it in `HighlightReplayComposerOrientationTest`.

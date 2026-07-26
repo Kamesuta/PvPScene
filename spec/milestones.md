@@ -46,11 +46,11 @@
 
 目標: 保存済みのPvPリプレイから、約10秒の戦闘ハイライトと自動カメラを持つ別リプレイを作る。
 
-- [x] `/pvpscene highlight create <replayId>` と `highlight status` の非同期ジョブ状態
-- [x] 出力ID `<replayId>_highlight`、重複・既存出力の拒否
+- [x] `/pvpscene highlight create <replayId> [-f]` と即時変換フロー（ジョブ状態なし）
+- [x] 出力ID `<replayId>_highlight`、既存出力は `-f` 指定時のみ上書き
 - [x] ReplayAnalyzer / CameraDirector / HighlightReplayComposer の変換パイプライン
 - [x] CameraReplayHook の登録と再生終了時の視点復帰
-- [x] リプレイIDのpath traversal防止、保存完了確認、停止時の非同期ジョブ打ち切り
+- [x] リプレイIDのpath traversal防止、`-f` 指定時の既存出力削除
 - [ ] `pvp_sample1`〜`pvp_sample3` 実機変換・スクリーンショットQA
 
 ## M3: Bot クライアント (別リポジトリ/別設計)

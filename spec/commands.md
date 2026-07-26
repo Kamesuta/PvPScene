@@ -43,10 +43,9 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 
 | サブコマンド | 引数 | 動作 |
 |---|---|---|
-| `highlight create` | `<replayId>` | 元リプレイを解析し、最大約200 tickの戦闘ハイライトと `PvPSceneCam` を含む `<replayId>_highlight` を非同期生成する。元ファイルは変更しない。 |
-| `highlight status` | `[replayId]` | `LOADING` / `ANALYZING` / `COMPOSING` / `SAVING` / `COMPLETED` / `FAILED` のジョブ状態を返す。 |
+| `highlight create` | `<replayId> [-f]` | 元リプレイを解析し、最大約200 tickの戦闘ハイライトと `PvPSceneCam` を含む `<replayId>_highlight` を生成する。`-f` 指定時は同名出力を上書きする。元リプレイは変更しない。 |
 
-出力IDがすでに存在する場合、または同じ出力のジョブがある場合は拒否する。既存リプレイの上書きはしない。
+出力IDがすでに存在する場合は `-f` なしでは拒否する。`-f` 指定時のみ既存の出力リプレイを削除してから保存する。
 `replayId` は英数字で始まる最大128文字の識別子とし、英数字・`.`・`_`・`-` のみ許可する。
 パス区切り、`..` 単体、制御文字や装飾コードは保存バックエンドへ渡す前に拒否する。
 
@@ -75,7 +74,7 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 
 # 自動ハイライト
 /pvpscene highlight create pvp_sample1
-/pvpscene highlight status pvp_sample1
+/pvpscene highlight create pvp_sample1 -f  # 既存の pvp_sample1_highlight を上書き
 ```
 
 > **録画対象はコマンドで毎回明示** (セレクター)。旧 `config.replay.scope` (WORLD/ALL フォールバック) は廃止した。
@@ -106,15 +105,9 @@ record は録画の開始/停止+保存まで、play は保存済みリプレイ
 
 ### highlight 系 (`HighlightController`)
 
-```
-LOADING → ANALYZING → COMPOSING → SAVING → COMPLETED
-              └─────────────── 例外/対象不足 ───────► FAILED
-```
-
-- `ReplaySaver.load` の完了後、解析・カメラ構成・リプレイ合成をワーカーで実行する。
-- `ReplaySaver.save` 後にのみ `COMPLETED` とする。送信者へのメッセージはBukkitメインスレッドへ戻す。
-- 非同期保存バックエンドも考慮し、保存後に出力の存在を確認してから `COMPLETED` とする。
-- プラグイン停止時は未完了ジョブを `FAILED` にし、遅れて返ったload callbackをワーカーへ投入しない。
+- `ReplaySaver.load` の完了コールバックで解析・カメラ構成・リプレイ合成・保存まで実行する。PvPScene側でジョブや状態は保持しない。
+- 保存完了または失敗は送信者へ通知する。通知は必要に応じてBukkitメインスレッドへ戻す。
+- `-f` 指定時は保存前に既存の `<replayId>_highlight` を削除する。
 - 抽出窓、最小入力尺、ショット数は `highlight.duration-ticks`、
   `minimum-duration-ticks`、`minimum-shots`、`maximum-shots` を使用する。
   抽出窓と最小尺は60..1200 tick、ショット数は3..5へ検証され、

@@ -2,8 +2,8 @@
 
 ## 方針
 
-- `/pvpscene create_highlight <replay>` で、最も盛り上がる連続10秒を抽出し、3〜5ショットの自動カメラを埋め込んだ `<replay>_highlight.replay` を生成する。
-- 元リプレイは変更しない。出力が既に存在する場合は上書きせず失敗させる。
+- `/pvpscene highlight create <replay> [-f]` で、最も盛り上がる連続10秒を抽出し、3〜5ショットの自動カメラを埋め込んだ `<replay>_highlight.replay` を生成する。
+- 元リプレイは変更しない。出力が既に存在する場合は `-f` 指定時のみ上書きする。
 - カメラは事前定義した `camera-shots.yml` から選択する。LLMは定義作成の補助に限定し、実行時は決定論的なルールベースとする。
 - AdvancedReplay標準型で `PvPSceneCam` NPCの移動を記録し、PvPSceneの再生Hookがwatcherをそのentity IDへ接続する。
 
@@ -57,10 +57,10 @@
 - 回帰テストでは、選択区間が上記候補と8秒以上重なることを初期基準とする。
 - スコア改善によって区間を変更する場合は、イベント数と人手評価の両方が既存候補を上回ることを条件とする。
 
-## コマンドとジョブ管理
+## コマンド
 
-- `/pvpscene create_highlight <replay>`：非同期変換を開始する。
-- `/pvpscene highlight status [replay]`：`LOADING / ANALYZING / COMPOSING / SAVING / COMPLETED / FAILED` を表示する。
+- `/pvpscene highlight create <replay> [-f]`：変換して保存する。`-f` 指定時は既存の `<replay>_highlight` を上書きする。
+- ハイライト変換用のジョブや状態照会コマンドは持たない。
 - 完了ログへ抽出区間、イベントスコア、採用ショットID、衝突回避回数を出す。
 - 戦闘イベントなし、3秒未満、ワールド不存在、データ破損、同名出力存在は個別エラーにする。
 
@@ -68,9 +68,9 @@
 
 1. 変換前に3ファイルのSHA-256を保存する。
 2. PvPSceneをビルド・サーバーへ導入し、順番に実行する。
-   - `/pvpscene create_highlight pvp_sample1`
-   - `/pvpscene create_highlight pvp_sample2`
-   - `/pvpscene create_highlight pvp_sample3`
+   - `/pvpscene highlight create pvp_sample1`
+   - `/pvpscene highlight create pvp_sample2`
+   - `/pvpscene highlight create pvp_sample3`
 3. 次の3ファイルがAdvancedReplayから再ロード可能で、durationが200tickであることを検証する。
    - `pvp_sample1_highlight.replay`
    - `pvp_sample2_highlight.replay`

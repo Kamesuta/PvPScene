@@ -36,7 +36,7 @@ non-mutating preflight.
    ./e2e/highlight-paper.sh --input pvp_sample1 --watcher Kamesuta
    ```
 
-4. Run the workflow once (it refuses to overwrite an existing output):
+4. Run the workflow once (it refuses to overwrite an existing output unless `-f` is specified):
 
    ```sh
    ./e2e/highlight-paper.sh --run --input pvp_sample1 --watcher Kamesuta
@@ -46,7 +46,6 @@ non-mutating preflight.
 
    ```text
    pvpscene highlight create pvp_sample1
-   pvpscene highlight status pvp_sample1  # polled until COMPLETED
    pvpscene play start pvp_sample1_highlight Kamesuta
    pvpscene play status Kamesuta
    pvpscene play stop Kamesuta
@@ -54,10 +53,10 @@ non-mutating preflight.
    ```
 
 5. Inspect the reported `/private/tmp/pvpscene-e2e/*.log`. Expected evidence is
-   `COMPLETED`, then a `PLAYING` status for the watcher, then the no-session
+   `ハイライトを保存しました`, then a `PLAYING` status for the watcher, then the no-session
    status after stop. Also inspect the connected client to confirm camera view
    and restoration.
 
 If the output ID already exists, choose a different untouched input replay or
-perform the E2E in a disposable server copy; do not delete or overwrite a
-replay in the shared `run` directory.
+perform the E2E in a disposable server copy. To explicitly overwrite only the
+generated output, run `pvpscene highlight create <input> -f`.

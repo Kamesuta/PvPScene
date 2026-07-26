@@ -33,8 +33,7 @@ import java.util.UUID;
  * /pvpscene play start &lt;replayId&gt; [selector...]  リプレイを対象プレイヤーへ再生 (省略時は自分)
  * /pvpscene play stop [selector...]                対象プレイヤーの再生を停止 (省略時は自分)
  * /pvpscene play status [selector...]             再生状態 (省略時は全一覧)
- * /pvpscene highlight create <replayId>           ハイライトリプレイを非同期作成
- * /pvpscene highlight status [replayId]           ハイライト作成状態を表示
+ * /pvpscene highlight create <replayId> [-f]      ハイライトリプレイを作成
  * /pvpscene reload                                config.yml を再読込
  * </pre>
  *
@@ -50,7 +49,7 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> TOP_COMMANDS =
             Arrays.asList("record", "play", "highlight", "reload");
-    private static final List<String> HIGHLIGHT_SUBS = List.of("create", "status");
+    private static final List<String> HIGHLIGHT_SUBS = List.of("create");
     private static final List<String> RECORD_SUBS =
             Arrays.asList("start", "stop", "status", "list");
     private static final List<String> PLAY_SUBS =
@@ -115,26 +114,15 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
         }
         switch (a[0].toLowerCase(Locale.ROOT)) {
             case "create" -> {
-                if (a.length != 2) {
-                    send(sender, "§c使い方: /pvpscene highlight create <replayId>");
+                if (a.length != 2 && (a.length != 3 || !a[2].equalsIgnoreCase("-f"))) {
+                    send(sender, "§c使い方: /pvpscene highlight create <replayId> [-f]");
                     return;
                 }
                 if (highlightController == null) {
                     send(sender, "§cハイライト機能を初期化できませんでした。");
                     return;
                 }
-                reply(sender, highlightController.create(sender, a[1]));
-            }
-            case "status" -> {
-                if (a.length > 2) {
-                    send(sender, "§c使い方: /pvpscene highlight status [replayId]");
-                    return;
-                }
-                if (highlightController == null) {
-                    send(sender, "§cハイライト機能を初期化できませんでした。");
-                    return;
-                }
-                reply(sender, highlightController.status(a.length == 2 ? a[1] : null));
+                reply(sender, highlightController.create(sender, a[1], a.length == 3));
             }
             default -> highlightUsage(sender);
         }
@@ -279,8 +267,8 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
             if (top.equals("play") && sub.equals("start")) {
                 return filterPrefix(args[2], playController.replayIds());
             }
-            // highlight create/status の第3引数 = 保存済みリプレイID
-            if (top.equals("highlight") && (sub.equals("create") || sub.equals("status"))) {
+            // highlight create の第3引数 = 保存済みリプレイID
+            if (top.equals("highlight") && sub.equals("create")) {
                 return filterPrefix(args[2], playController.replayIds());
             }
             // play stop/status の第3引数以降 = プレイヤーセレクター
@@ -300,6 +288,11 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
                 && args[1].equalsIgnoreCase("start")) {
             return playerTargetSuggestions(args[args.length - 1]);
         }
+        if (args.length == 4
+                && args[0].equalsIgnoreCase("highlight")
+                && args[1].equalsIgnoreCase("create")) {
+            return filterPrefix(args[3], List.of("-f"));
+        }
         // play stop/status は複数セレクターを指定可能
         if (args.length >= 4
                 && args[0].equalsIgnoreCase("play")
@@ -317,14 +310,14 @@ public final class PvPSceneCommand implements CommandExecutor, TabCompleter {
     }
 
     private static void usage(CommandSender sender) {
-        send(sender, "使い方: /pvpscene <record ...|play ...|highlight <create <replayId>|status [replayId]>|reload>");
+        send(sender, "使い方: /pvpscene <record ...|play ...|highlight <create <replayId> [-f]>|reload>");
         send(sender, "§7record: start <name> <selector...> | stop <name> | status [name] | list");
         send(sender, "§7play: list | start <replayId> [selector...] | stop [selector...] | status [selector...]");
-        send(sender, "§7highlight: create <replayId> | status [replayId]");
+        send(sender, "§7highlight: create <replayId> [-f]");
     }
 
     private static void highlightUsage(CommandSender sender) {
-        send(sender, "§c使い方: /pvpscene highlight <create <replayId>|status [replayId]>");
+        send(sender, "§c使い方: /pvpscene highlight create <replayId> [-f]");
     }
 
     private static List<String> filterPrefix(String prefix, List<String> source) {

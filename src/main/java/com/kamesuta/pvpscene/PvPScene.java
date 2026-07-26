@@ -115,9 +115,6 @@ public final class PvPScene extends JavaPlugin {
                 cameraHookRegistered = false;
             }
         }
-        if (highlightController != null) {
-            highlightController.close();
-        }
         // 進行中の録画があれば安全のため停止 (保存はしない)
         if (matchController != null) {
             for (MatchController.MatchSession s : matchController.sessions()) {

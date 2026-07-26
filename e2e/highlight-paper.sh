@@ -58,16 +58,9 @@ wait_for() {
 
 # Console is intentionally used with an explicit watcher; it has admin permission.
 send "pvpscene highlight create $input"
-for _ in $(seq 1 30); do
-  sleep 1
-  send "pvpscene highlight status $input"
-  if grep -q "${highlight}.*COMPLETED\|COMPLETED.*${highlight}" "$log_file"; then break; fi
-  if grep -q "${highlight}.*FAILED\|FAILED.*${highlight}" "$log_file"; then
-    echo "Highlight creation failed; inspect $log_file" >&2; exit 1
-  fi
-done
-if ! grep -q "${highlight}.*COMPLETED\|COMPLETED.*${highlight}" "$log_file"; then
-  echo "No COMPLETED result within 30 seconds; inspect $log_file" >&2; exit 1
+wait_for "ハイライトを保存しました: ${highlight}" "highlight save" 30
+if grep -q "Highlight failed: output=${highlight}" "$log_file"; then
+  echo "Highlight creation failed; inspect $log_file" >&2; exit 1
 fi
 
 send "pvpscene play start $highlight $watcher"

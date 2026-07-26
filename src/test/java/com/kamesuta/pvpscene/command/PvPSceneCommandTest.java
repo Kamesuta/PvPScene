@@ -24,13 +24,15 @@ class PvPSceneCommandTest {
     }
 
     @Test
-    void highlightCompletionIncludesCreateAndStatus() {
+    void highlightCompletionIncludesOnlyCreate() {
         PvPSceneCommand command = new PvPSceneCommand(new MatchController(null),
                 new PlayController(Logger.getLogger("test"), null), () -> { });
         assertEquals(List.of("create"), command.onTabComplete(null, null, "pvpscene",
                 new String[] {"highlight", "cr"}));
-        assertEquals(List.of("status"), command.onTabComplete(null, null, "pvpscene",
+        assertEquals(List.of(), command.onTabComplete(null, null, "pvpscene",
                 new String[] {"highlight", "st"}));
+        assertEquals(List.of("-f"), command.onTabComplete(null, null, "pvpscene",
+                new String[] {"highlight", "create", "pvp_sample1", "-"}));
     }
 
     @Test
@@ -45,11 +47,11 @@ class PvPSceneCommandTest {
 
         messages.clear();
         command.onCommand(sender, null, "pvpscene", new String[] {"highlight", "create"});
-        assertEquals(List.of("§c使い方: /pvpscene highlight create <replayId>"), messages);
+        assertEquals(List.of("§c使い方: /pvpscene highlight create <replayId> [-f]"), messages);
 
         messages.clear();
-        command.onCommand(sender, null, "pvpscene", new String[] {"highlight", "status", "one", "extra"});
-        assertEquals(List.of("§c使い方: /pvpscene highlight status [replayId]"), messages);
+        command.onCommand(sender, null, "pvpscene", new String[] {"highlight", "create", "one", "--force"});
+        assertEquals(List.of("§c使い方: /pvpscene highlight create <replayId> [-f]"), messages);
     }
 
     private static CommandSender capturingSender(List<String> messages) {
